@@ -11,7 +11,7 @@ export type EventFields = {
 };
 export type Repeat = "none" | "daily" | "weekly" | "monthly" | "yearly";
 
-const PRODID = "-//Unified Inbox//EN";
+const PRODID = "-//Hakushi//EN";
 
 /** ISO / date string → ICAL.Time (UTC for timed, DATE for all-day). */
 function toTime(v: string, allDay: boolean): ICAL.Time {
@@ -74,7 +74,7 @@ const sameInstant = (a: ICAL.Time, b: ICAL.Time) => a.toJSDate().getTime() === b
 
 /** A brand-new event as an iCalendar object. */
 export function newEventIcs(f: Required<Pick<EventFields, "title" | "start" | "end">> & EventFields & { repeat?: Repeat; uid?: string }): { uid: string; ics: string } {
-  const uid = f.uid ?? `${randomUUID()}@unified-inbox`;
+  const uid = f.uid ?? `${randomUUID()}@hakushi`;
   const allDay = !!f.allDay;
   const cal = new ICAL.Component(["vcalendar", [], []]);
   cal.updatePropertyWithValue("prodid", PRODID);

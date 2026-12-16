@@ -53,7 +53,7 @@ triage.start();
 const stopBackups = startBackups(db, join(config.dataDir, "backups"), { keep: 14, log: (m) => console.log(m) });
 
 const server = serve({ fetch: app.fetch, port: config.port, hostname: "0.0.0.0" }, (info) => {
-  console.log(`unified-inbox server listening on :${info.port} (data: ${config.dataDir})`);
+  console.log(`hakushi server listening on :${info.port} (data: ${config.dataDir})`);
 });
 
 const shutdown = async () => {

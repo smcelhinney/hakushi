@@ -1,5 +1,5 @@
 {
-  "name": "@unified-inbox/server",
+  "name": "@hakushi/server",
   "private": true,
   "type": "module",
   "main": "dist/index.js",

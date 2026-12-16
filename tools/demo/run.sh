@@ -22,14 +22,14 @@ sleep 4
 NET=$NET scripts/node.sh node /app/tools/demo/seed-mail.mjs 2>&1 | grep -v "npm notice"
 NET=$NET scripts/node.sh node /app/tools/demo/seed-cal.mjs 2>&1 | grep -v "npm notice"
 
-echo "· app server (image localhost/unified-inbox-server; build it with: podman compose build)"
+echo "· app server (image localhost/hakushi; build it with: podman compose build)"
 podman run -d --name ui-demo-server --network $NET --userns=keep-id -e NODE_TLS_REJECT_UNAUTHORIZED=0 \
-  -e OWNER_TOKEN="$TOKEN" -e SECRET_KEY="$(openssl rand -base64 32)" -v "$DATA":/data:Z -p 127.0.0.1:$PORT:8787 localhost/unified-inbox-server:latest >/dev/null
+  -e OWNER_TOKEN="$TOKEN" -e SECRET_KEY="$(openssl rand -base64 32)" -v "$DATA":/data:Z -p 127.0.0.1:$PORT:8787 localhost/hakushi:latest >/dev/null
 for _ in $(seq 1 60); do curl -sf -o /dev/null $B/health && break; sleep 0.5; done
 api() { curl -sf -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' "$@"; echo; }
 acct() { api -d "{\"imapHost\":\"ui-demo-dovecot\",\"imapPort\":31143,\"imapSecure\":false,\"email\":\"$2\",\"username\":\"$1\",\"password\":\"pass\",\"name\":\"$3 ($2)\",\"colour\":\"$4\"}" $B/api/accounts; }
-echo -n "  personal account: "; acct alex alex@example.com Personal "#8b5cf6"
-echo -n "  work account: "; acct work alex@northwind.example Work "#10b981"
+echo -n "  personal account: "; acct alex alex@fernbrook.me Personal "#8b5cf6"
+echo -n "  work account: "; acct work alex@larchworks.io Work "#10b981"
 echo -n "  calendars: "; api -d '{"preset":"other","serverUrl":"http://ui-demo-radicale:5232/","username":"alex","password":"pass","name":"Home server"}' $B/api/cal/accounts
 for id in 1 2; do api -X PATCH -d '{"fromName":"Alex Morgan"}' $B/api/accounts/$id/smtp >/dev/null 2>&1 || true; done
 echo "· waiting for sync"
@@ -43,6 +43,10 @@ DATA_MOUNT=1 scripts/node.sh node /app/tools/demo/seed-db.mjs /app/tools/demo/.d
 # Placeholder keys so the AI screens show as configured. Every inbox message already has a result, so nothing is sent for triage.
 echo -n "  AI settings: "; api -X PUT -d '{"enabled":true,"jevKey":"demo-jev-key","claudeKey":"demo-claude-key"}' $B/api/settings/ai
 
+# No daily photo in the demo: the screenshots show the theme itself.
+echo -n "  background photo off: "; api -X PUT -d '{"enabled":false}' $B/api/settings/background
 echo "· screenshots"
-podman run --rm --network host -e BASE=$B -e OWNER_TOKEN="$TOKEN" -v "$PWD/docs/screenshots":/out:Z -v "$PWD/tools/demo":/s:Z localhost/ui-shot node /s/shots.mjs
+shoot() { podman run --rm --network host -e BASE=$B -e OWNER_TOKEN="$TOKEN" "$@" -v "$PWD/docs/screenshots":/out:Z -v "$PWD/tools/demo":/s:Z localhost/ui-shot node /s/shots.mjs; }
+shoot -e MODE=light                                                     # Paper: every screen
+shoot -e MODE=dark -e ONLY=today,inbox-ai-summary,calendar-week         # Ink: the headline screens
 if [ -n "${KEEP:-}" ]; then echo "Demo running at $B (token: $TOKEN). Remove with: podman rm -f ui-demo-server ui-demo-dovecot ui-demo-radicale"; else cleanup; fi

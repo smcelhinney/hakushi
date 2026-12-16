@@ -10,7 +10,7 @@ const TZ_SERIES = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:test\r\nBEGIN:VTIMEZ
 describe("calendar editing", () => {
   it("creates timed, all-day and repeating events that expand correctly", () => {
     const a = newEventIcs({ title: "Dentist", start: "2026-12-17T09:00:00Z", end: "2026-12-17T10:00:00Z", location: "Main St" });
-    expect(a.uid).toMatch(/@unified-inbox$/);
+    expect(a.uid).toMatch(/@hakushi$/);
     expect(expand(a.ics, D("2026-12-01"), D("2026-12-31"))).toMatchObject([{ title: "Dentist", start: "2026-12-17T09:00:00.000Z", end: "2026-12-17T10:00:00.000Z", location: "Main St" }]);
     const b = newEventIcs({ title: "Holiday", start: "2026-12-24", end: "2026-12-27", allDay: true });
     expect(expand(b.ics, D("2026-12-01"), D("2026-12-31"))).toMatchObject([{ allDay: true, start: "2026-12-24", end: "2026-12-27" }]);

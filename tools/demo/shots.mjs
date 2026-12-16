@@ -2,16 +2,21 @@
 import { chromium } from "/shot/node_modules/playwright/index.mjs";
 const BASE = process.env.BASE;
 const OUT = "/out";
+// MODE=light|dark picks the colour scheme; dark shots get a -dark suffix. ONLY=name,name limits which are saved.
+const MODE = process.env.MODE === "dark" ? "dark" : "light";
+const SUFFIX = MODE === "dark" ? "-dark" : "";
+const ONLY = process.env.ONLY ? new Set(process.env.ONLY.split(",")) : null;
 const browser = await chromium.launch();
-const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "dark", deviceScaleFactor: 2 });
+const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: MODE, deviceScaleFactor: 2 });
 const page = await ctx.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 page.on("dialog", (d) => d.dismiss());
 const shot = async (name) => {
+  if (ONLY && !ONLY.has(name)) return;
   await page.waitForTimeout(400);
-  await page.screenshot({ path: `${OUT}/${name}.png` });
-  console.log("  ", name);
+  await page.screenshot({ path: `${OUT}/${name}${SUFFIX}.png` });
+  console.log("  ", name + SUFFIX);
 };
 
 await page.goto(BASE + "/#/today");
@@ -22,8 +27,10 @@ await page.click("button.primary");
 await page.waitForSelector(".brief-headline", { timeout: 30000 });
 await page.waitForFunction(() => !document.querySelector(".brief-body.updating"), null, { timeout: 30000 }).catch(() => {});
 await page.waitForTimeout(2500); // background photo fade-in
-await page.screenshot({ path: `${OUT}/today.jpg`, type: "jpeg", quality: 82 }); // the photo makes a PNG huge
-  console.log("   today");
+if (!ONLY || ONLY.has("today")) {
+  await page.screenshot({ path: `${OUT}/today${SUFFIX}.jpg`, type: "jpeg", quality: 82 }); // the photo makes a PNG huge
+  console.log("   today" + SUFFIX);
+}
 
 // 2. Unified inbox with different messages open.
 const open = async (subject) => {
@@ -54,7 +61,7 @@ for (const [sub, name] of [["Mail settings", "settings-ai"], ["MCP", "settings-m
   await page.click(`button[role="tab"]:has-text("${sub}")`);
   await shot(name);
 }
-for (const [tab, name] of [["Today", "settings-today"]]) {
+for (const [tab, name] of [["Today", "settings-today"], ["Appearance", "settings-appearance"]]) {
   await page.click(`.modal-nav .nav-item:has-text("${tab}")`);
   await shot(name);
 }

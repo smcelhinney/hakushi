@@ -3,8 +3,8 @@ services:
     build:
       context: .
       dockerfile: Containerfile
-    image: localhost/unified-inbox-server:latest
-    container_name: unified-inbox
+    image: localhost/hakushi:latest
+    container_name: hakushi
     env_file: .env
     # Rootless Podman: run as the host user so ./data stays owned by you.
     userns_mode: keep-id

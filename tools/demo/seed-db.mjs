@@ -7,7 +7,7 @@ const db = new Database(process.argv[2] ?? "/demo-data/inbox.db");
 // subject prefix → triage result
 const TRIAGE = [
   ["Dinner on Saturday?", { category: "people", needs_reply: 1, reply_prob: 0.93, summary: "Jamie asks if you're free for dinner on Saturday at 7pm and offers to book for four." }],
-  ["Your flight to Lisbon", { category: "booking", summary: "Flight NW 482 to Lisbon on Friday 18 Dec, departing 08:15; check-in opens 24h before.", mentioned_date: 2 }],
+  ["Your flight to Lisbon", { category: "booking", summary: "Flight SK 482 to Lisbon on Friday 18 Dec, departing 08:15; check-in opens 24h before.", mentioned_date: 2 }],
   ["Issue #142", { category: "newsletter" }],
   ["Congratulations Alex!", { category: "marketing", is_spam: 1, spam_prob: 0.97 }],
   ["Appointment reminder", { category: "booking", summary: "Dental check-up with Dr. Okafor on Tuesday 22 Dec at 10:30; reply C to confirm.", mentioned_date: 6 }],
@@ -17,7 +17,7 @@ const TRIAGE = [
   ["Winter sale", { category: "marketing" }],
   ["Q1 roadmap review", { category: "people", needs_reply: 1, reply_prob: 0.96, summary: "Priya wants your comments on the onboarding and billing sections of the Q1 roadmap by Thursday." }],
   ["Re: Website copy", { category: "people", summary: "Tom likes the new homepage copy and will send two small pricing-page tweaks this afternoon." }],
-  ["Invoice INV-2049", { category: "receipt", summary: "Fabrikam invoice INV-2049 for €3,200, due 31 December." }],
+  ["Invoice INV-2049", { category: "receipt", summary: "Ostrander Studio invoice INV-2049 for €3,200, due 31 December." }],
   ["URGENT: Verify your mailbox", { category: "notification", is_spam: 1, spam_prob: 0.94 }],
   ["3 issues were assigned", { category: "notification" }],
   ["Your ticket: Product Summit", { category: "booking", summary: "Ticket for Product Summit on 14 January; doors open at 09:00." }],
@@ -48,8 +48,8 @@ setting.run(
     items: [
       { icon: "reply", text: "Priya needs your roadmap comments by Thursday, and Jamie is waiting on Saturday dinner." },
       { icon: "work", text: "Q1 roadmap review at 2pm, after lunch with Lena." },
-      { icon: "travel", text: "Flight NW 482 to Lisbon leaves Friday at 08:15; check in from Thursday morning." },
-      { icon: "bill", text: "Fabrikam invoice INV-2049 (€3,200) is due 31 December." },
+      { icon: "travel", text: "Flight SK 482 to Lisbon leaves Friday at 08:15; check in from Thursday morning." },
+      { icon: "bill", text: "Ostrander Studio invoice INV-2049 (€3,200) is due 31 December." },
       { icon: "dentist", text: "Dental check-up next Tuesday at 10:30." },
     ],
     fingerprint: "demo",
@@ -67,7 +67,7 @@ for (const [ago, client, tool, args, ok] of [
   ["-2 hours", "Claude", "search_mail", '{"query":"invoice"}', 1],
   ["-2 hours", "Claude", "get_message", '{"id":12}', 1],
   ["-40 minutes", "Claude Code", "list_unread", '{"limit":20}', 1],
-  ["-25 minutes", "Claude", "create_draft", '{"account":"alex@northwind.example","to":["priya.shah@northwind.example"],"subject":"Re: Q1 roadmap review"}', 1],
+  ["-25 minutes", "Claude", "create_draft", '{"account":"alex@larchworks.io","to":["priya.shah@larchworks.io"],"subject":"Re: Q1 roadmap review"}', 1],
   ["-12 minutes", "Claude", "archive", '{"id":4}', 0],
 ]) log.run(ago, client, tool, args, ok);
 

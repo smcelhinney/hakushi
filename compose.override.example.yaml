@@ -1,10 +1,10 @@
 # Optional: join the network your cloudflared container runs on, so the tunnel can reach
-# http://unified-inbox:8787. Copy to compose.override.yaml (git-ignored) and set the network name.
+# http://hakushi:8787. Copy to compose.override.yaml (git-ignored) and set the network name.
 services:
   server:
     networks:
       tunnel:
-        aliases: [unified-inbox]
+        aliases: [hakushi]
 
 networks:
   tunnel:

@@ -6,7 +6,8 @@ Thanks for taking a look! Issues and pull requests are welcome. Some principles 
   or dependencies needs to earn them.
 - **Single user, self-hosted.** No accounts system, no telemetry, no hosted service.
 - **MCP never sends mail.** No tool may send, reply or forward. A test enforces this; please don't work around it.
-- **No real personal data** in code, tests, fixtures or screenshots. Use `example.com`/`.org`/`.net` and made-up names.
+- **No real personal data** in code, tests, fixtures or screenshots. Tests use `example.com`/`.org`/`.net`; demo data
+  (`tools/demo`) uses invented names and domains that don't resolve (check with `dig +short NS <domain>`).
 
 ## Project layout
 ```

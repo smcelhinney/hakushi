@@ -1,12 +1,12 @@
 # Install
 
-Unified Inbox runs as one container on a machine you control (a home server, a NAS, a small VPS).
+Hakushi runs as one container on a machine you control (a home server, a NAS, a small VPS).
 You need Podman (rootless works) or Docker with Compose, and `openssl`. You don't need Node on the host.
 
 ## 1. Get the code and create secrets
 ```
-git clone https://github.com/smcelhinney/unified-inbox.git
-cd unified-inbox
+git clone https://github.com/smcelhinney/hakushi.git
+cd hakushi
 scripts/gen-secrets.sh > .env
 ```
 `.env` now holds:
@@ -18,7 +18,7 @@ scripts/gen-secrets.sh > .env
 ## 2. Start it
 ```
 scripts/deploy.sh          # builds the image and (re)starts the container
-podman logs -f unified-inbox
+podman logs -f hakushi
 ```
 `deploy.sh` uses `podman compose`; with Docker, run `docker compose build && docker compose up -d`.
 
@@ -56,7 +56,7 @@ the server needs a public HTTPS URL. A [Cloudflare Tunnel](https://developers.cl
 does this without opening ports:
 
 - If `cloudflared` runs as a container on the same host, copy `compose.override.example.yaml` to `compose.override.yaml`
-  (git-ignored) and set the name of its network. Then point the tunnel's public hostname at `http://unified-inbox:8787`.
+  (git-ignored) and set the name of its network. Then point the tunnel's public hostname at `http://hakushi:8787`.
 - If you put **Cloudflare Access** in front, add bypass rules for `/mcp`, `/oauth/*` and `/.well-known/*`. MCP clients
   authenticate with OAuth themselves and can't get through an Access login page.
 

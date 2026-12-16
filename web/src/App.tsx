@@ -544,7 +544,7 @@ function Mail({ onSignOut }: { onSignOut: () => void }) {
   return (
     <div className={`app ${messageId ? "show-reader" : ""} ${drawerOpen ? "drawer-open" : ""} ${view.kind === "calendar" || view.kind === "today" ? "calendar-mode" : ""}`}>
       <aside className="rail" aria-label="Sections">
-        <div className="rail-logo"><LogoMark size={30} /></div>
+        <div className="rail-logo"><LogoMark size={34} /></div>
         <button className={`rail-btn ${view.kind === "today" ? "active" : ""}`} title="Home" onClick={() => navigate({ kind: "today" })}><IconHome /></button>
         <button className={`rail-btn ${view.kind === "inbox" || view.kind === "folder" ? "active" : ""}`} title="Mail" onClick={() => navigate({ kind: "inbox" })}><IconInbox /></button>
         <button className={`rail-btn ${view.kind === "calendar" ? "active" : ""}`} title="Calendar" onClick={() => navigate({ kind: "calendar" })}><IconCalendar /></button>

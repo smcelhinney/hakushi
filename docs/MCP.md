@@ -1,6 +1,6 @@
 # MCP setup
 
-Unified Inbox is also an [MCP](https://modelcontextprotocol.io) server. Claude (web, desktop and Claude Code), ChatGPT and other
+Hakushi is also an [MCP](https://modelcontextprotocol.io) server. Claude (web, desktop and Claude Code), ChatGPT and other
 MCP clients can read and search your mail and calendar and write drafts.
 
 **It never sends mail.** There is no send, reply or forward tool, and a test makes sure none is ever added. Drafts land in
@@ -41,7 +41,7 @@ Under the hood this is OAuth 2.1 for a single user:
 ## Claude Code and other clients with a static token
 Create an MCP token under **Settings → AI → MCP**. It's shown once and stored hashed. Then:
 ```
-claude mcp add --transport http unified-inbox https://<your-host>/mcp --header "Authorization: Bearer <token>"
+claude mcp add --transport http hakushi https://<your-host>/mcp --header "Authorization: Bearer <token>"
 ```
 On your LAN, `http://<server-ip>:8787/mcp` works too.
 

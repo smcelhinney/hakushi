@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { api, ApiError, type Account, type AccountTree, type AiSettings, type BackgroundSettings, type CalAccount, type Calendar, type McpSettings, type NewAccount } from "../api";
 import { accountColour, splitAccountName } from "../lib/format";
+import { loadAppearance, saveAppearance, type Appearance, type ThemeMode, type ThemeName } from "../lib/theme";
 import { IconClose, IconRefresh, IconTrash } from "./Icons";
 
 type Provider = "gmail" | "spacemail" | "other";
 const PROVIDER_LABEL: Record<Provider, string> = { gmail: "Gmail", spacemail: "Spacemail", other: "Other IMAP" };
 
-export type SettingsTab = "accounts" | "calendars" | "ai" | "today" | "mcp" | "about";
+export type SettingsTab = "accounts" | "calendars" | "ai" | "today" | "appearance" | "mcp" | "about";
 
 export function Settings({ tree, onClose, onChanged, onSignOut, initialTab = "accounts" }: { tree: AccountTree[]; onClose: () => void; onChanged: () => void; onSignOut: () => void; initialTab?: SettingsTab }) {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
@@ -36,6 +37,7 @@ export function Settings({ tree, onClose, onChanged, onSignOut, initialTab = "ac
           <button className={`nav-item ${tab === "calendars" ? "active" : ""}`} onClick={() => setTab("calendars")}>Calendars</button>
           <button className={`nav-item ${tab === "ai" || tab === "mcp" ? "active" : ""}`} onClick={() => setTab("ai")}>AI</button>
           <button className={`nav-item ${tab === "today" ? "active" : ""}`} onClick={() => setTab("today")}>Today</button>
+          <button className={`nav-item ${tab === "appearance" ? "active" : ""}`} onClick={() => setTab("appearance")}>Appearance</button>
           <button className={`nav-item ${tab === "about" ? "active" : ""}`} onClick={() => setTab("about")}>About</button>
           <div className="grow" />
           <button className="nav-item" onClick={onSignOut}>Sign out</button>
@@ -74,10 +76,12 @@ export function Settings({ tree, onClose, onChanged, onSignOut, initialTab = "ac
             <AiSection accounts={accounts} initial={tab === "mcp" ? "mcp" : "mail"} />
           ) : tab === "today" ? (
             <TodayTab onChanged={onChanged} />
+          ) : tab === "appearance" ? (
+            <AppearanceTab />
           ) : (
             <>
               <h2>About</h2>
-              <p className="muted">Unified Inbox: a personal mail + calendar hub running on your home server.</p>
+              <p className="muted">Hakushi (白紙, "a clean slate"): a personal mail and calendar hub that runs on your own server. Open source, MIT licensed: <a href="https://github.com/smcelhinney/hakushi" target="_blank" rel="noreferrer">github.com/smcelhinney/hakushi</a>.</p>
               <p className="muted">Keyboard: <kbd>j</kbd>/<kbd>k</kbd> next/previous · <kbd>e</kbd> archive · <kbd>u</kbd> read/unread · <kbd>Esc</kbd> close.</p>
             </>
           )}
@@ -275,7 +279,7 @@ function McpTab() {
   if (!s) return <p className="muted">Loading…</p>;
 
   const url = `${location.origin}/mcp`;
-  const command = `claude mcp add --transport http unified-inbox ${url} --header "Authorization: Bearer ${token ?? "<your MCP token>"}"`;
+  const command = `claude mcp add --transport http hakushi ${url} --header "Authorization: Bearer ${token ?? "<your MCP token>"}"`;
   const copy = async (label: string, value: string) => {
     try {
       await navigator.clipboard.writeText(value);
@@ -597,5 +601,50 @@ function McpLogTab() {
         </table>
       )}
     </div>
+  );
+}
+
+const THEMES: Array<{ id: ThemeName; label: string; note: string; swatches: string[] }> = [
+  { id: "hakushi", label: "Hakushi", note: "Paper and ink, one drop of vermilion.", swatches: ["#F6F1E7", "#1E1C1A", "#C2412D"] },
+  { id: "classic", label: "Classic", note: "The original dark look with a blue accent.", swatches: ["#1b1c20", "#e8e9eb", "#3b82f6"] },
+];
+const MODES: Array<{ id: ThemeMode; label: string }> = [
+  { id: "system", label: "System" },
+  { id: "light", label: "Light" },
+  { id: "dark", label: "Dark" },
+];
+
+/** Theme and light/dark mode, saved in this browser. */
+function AppearanceTab() {
+  const [a, setA] = useState<Appearance>(loadAppearance);
+  const change = (next: Appearance) => {
+    setA(next);
+    saveAppearance(next);
+  };
+  return (
+    <>
+      <h2>Appearance</h2>
+      <p className="muted">Saved in this browser.</p>
+      <h3>Theme</h3>
+      <div className="theme-choices" role="radiogroup" aria-label="Theme">
+        {THEMES.map((t) => (
+          <button key={t.id} type="button" role="radio" aria-checked={a.name === t.id} className={`theme-choice ${a.name === t.id ? "on" : ""}`} onClick={() => change({ ...a, name: t.id })}>
+            <span className="theme-swatches" aria-hidden="true">
+              {t.swatches.map((c) => <span key={c} style={{ background: c }} />)}
+            </span>
+            <strong>{t.label}</strong>
+            <span className="muted small">{t.note}</span>
+          </button>
+        ))}
+      </div>
+      <h3>Mode</h3>
+      <div className="seg" role="radiogroup" aria-label="Mode">
+        {MODES.map((m) => (
+          <button key={m.id} type="button" role="radio" aria-checked={a.mode === m.id} className={a.mode === m.id ? "on" : ""} onClick={() => change({ ...a, mode: m.id })}>
+            {m.label}
+          </button>
+        ))}
+      </div>
+    </>
   );
 }

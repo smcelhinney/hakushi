@@ -3,9 +3,17 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#0e0f12" />
+    <meta name="theme-color" content="#F6F1E7" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <title>Unified Inbox</title>
+    <title>Hakushi</title>
+    <script>
+      // Apply the saved appearance before first paint (same logic as src/lib/theme.ts).
+      try {
+        var a = JSON.parse(localStorage.getItem("ui.appearance") || "null") || {};
+        if (a.name === "classic") document.documentElement.dataset.themeName = "classic";
+        if (a.mode === "light" || a.mode === "dark") document.documentElement.dataset.mode = a.mode;
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

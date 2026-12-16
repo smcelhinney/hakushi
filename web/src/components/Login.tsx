@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api, ApiError } from "../api";
-import { LogoMark } from "./Icons";
+import { HakushiLockup } from "./Brand";
 
 export function Login({ onDone }: { onDone: () => void }) {
   const [token, setToken] = useState("");
@@ -24,8 +24,7 @@ export function Login({ onDone }: { onDone: () => void }) {
   return (
     <div className="login">
       <form className="login-card" onSubmit={submit}>
-        <LogoMark size={44} />
-        <h1>Unified Inbox</h1>
+        <h1 className="login-brand"><HakushiLockup height={52} title="Hakushi" /></h1>
         <p className="muted">Paste your owner token (OWNER_TOKEN in .env).</p>
         <input
           type="password"

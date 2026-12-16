@@ -9,3 +9,8 @@ NOTES.md
 CLAUDE.md
 tools/demo/.data/
 tools/demo/.radicale/
+
+# Cloudflare deploy credentials (scripts/save-cf-token.sh)
+.cloudflare.env
+site/.wrangler/
+site/node_modules/

@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hakushi · Start every day with a clean slate</title>
+<meta name="description" content="Hakushi is a calm, self-hosted mail and calendar hub for one person: a unified inbox for your IMAP accounts, CalDAV calendars, optional AI triage, and an MCP server that can read and draft but never send.">
+<meta name="theme-color" content="#F6F1E7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1E1C1A" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="canonical" href="https://usehakushi.com/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://usehakushi.com/">
+<meta property="og:title" content="Hakushi · Start every day with a clean slate">
+<meta property="og:description" content="A calm, self-hosted mail and calendar hub. Open source.">
+<meta property="og:image" content="https://usehakushi.com/img/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="/fonts/outfit-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-row">
+    <a class="brand" href="/" aria-label="Hakushi home">
+      <img class="on-light" src="/img/hakushi-lockup.svg" alt="" width="114" height="35">
+      <img class="on-dark" src="/img/hakushi-lockup-paper.svg" alt="" width="114" height="35">
+    </a>
+    <nav aria-label="Main">
+      <a href="#features">Features</a>
+      <a href="#install">Install</a>
+      <a class="btn small" href="https://github.com/smcelhinney/hakushi">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="wrap hero-copy">
+      <p class="status">Self-hosted · Open source · MIT</p>
+      <h1>Start every day with a clean slate.</h1>
+      <p class="lede">Hakushi is a calm mail and calendar hub for one person. It runs on your own server, brings every inbox into one list, and keeps the AI optional and on a short leash.</p>
+      <div class="ctas">
+        <a class="btn primary" href="https://github.com/smcelhinney/hakushi">Get it on GitHub</a>
+        <a class="btn" href="https://github.com/smcelhinney/hakushi/blob/main/docs/INSTALL.md">Read the install guide</a>
+      </div>
+    </div>
+    <div class="wrap">
+      <figure class="window hero-shot">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="/img/today-dark.webp">
+          <img src="/img/today.webp" width="2400" height="1500" alt="The Hakushi home screen: a short AI brief, the next four days of events, and unopened mail grouped by category." fetchpriority="high">
+        </picture>
+      </figure>
+    </div>
+  </section>
+
+  <section class="meaning">
+    <div class="wrap meaning-row">
+      <img class="sheet on-light" src="/img/hakushi-kanji.svg" alt="" width="60" height="82"><img class="sheet on-dark" src="/img/hakushi-kanji-paper.svg" alt="" width="60" height="82">
+      <p><strong>白紙 · hakushi</strong> is Japanese for a blank sheet of paper: a clean slate. That's the feeling we want each morning: everything that matters on one page, and nothing else.</p>
+    </div>
+  </section>
+
+  <section id="features" class="features">
+    <div class="wrap">
+      <h2>What it does</h2>
+      <ul class="grid">
+        <li>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h5l1.5 3h5L16 13h5"/><path d="M5.5 5h13L21 13v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5z"/></svg>
+          <h3>One inbox</h3>
+          <p>Gmail and any IMAP account in a single list, live as mail arrives. Folders, search on the server, drag and drop, batch archive.</p>
+        </li>
+        <li>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+          <h3>Your calendars</h3>
+          <p>Nextcloud, Radicale or any CalDAV server. Day, week and month views; create and edit events, repeating ones included.</p>
+        </li>
+        <li>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7z"/></svg>
+          <h3>AI you can switch off</h3>
+          <p>Bring your own keys and it sorts people from newsletters, flags what needs a reply, writes one-line summaries and a morning brief.</p>
+        </li>
+        <li>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+          <h3>Write, reply, undo</h3>
+          <p>Compose, reply and forward over SMTP with a five-second undo. Drafts save instantly and sync to each account's Drafts folder.</p>
+        </li>
+        <li>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+          <h3>Private by default</h3>
+          <p>Remote images stay blocked until you allow a sender. HTML mail is sandboxed. Passwords and keys are encrypted on your server.</p>
+        </li>
+        <li>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 9-4 3 4 3M16 9l4 3-4 3M13.5 6l-3 12"/></svg>
+          <h3>Talks to Claude and ChatGPT</h3>
+          <p>A built-in MCP server lets your assistant search mail, read threads and draft replies. Sign-in is OAuth. Every call is logged.</p>
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="story">
+    <div class="wrap story-row">
+      <figure class="window">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="/img/inbox-ai-summary-dark.webp">
+          <img src="/img/inbox-ai-summary.webp" width="1600" height="1000" loading="lazy" alt="The unified inbox, with category tabs and an AI summary above an open message.">
+        </picture>
+      </figure>
+      <div class="story-copy">
+        <p class="label">The inbox</p>
+        <h2>Everything new, nothing twice</h2>
+        <p>Every account's inbox in one list, grouped by day. Tabs split people from updates and newsletters. Open a message and a single sentence tells you what it wants.</p>
+        <p class="muted">Spam is marked with how sure the model is, never moved behind your back.</p>
+      </div>
+    </div>
+    <div class="wrap story-row flip">
+      <figure class="window">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="/img/calendar-week-dark.webp">
+          <img src="/img/calendar-week.webp" width="1600" height="1000" loading="lazy" alt="A week of events from two calendars, with today's column highlighted and a line at the current time.">
+        </picture>
+      </figure>
+      <div class="story-copy">
+        <p class="label">The calendar</p>
+        <h2>Your week at a glance</h2>
+        <p>All your CalDAV calendars, merged. The home screen shows the next four days next to your unread mail, including bookings it spotted in your inbox.</p>
+      </div>
+    </div>
+    <div class="wrap story-row">
+      <figure class="window">
+        <img src="/img/inbox-unsubscribe.webp" width="1600" height="1000" loading="lazy" alt="A newsletter open in the reader with an Unsubscribe button in its header.">
+      </figure>
+      <div class="story-copy">
+        <p class="label">Fewer newsletters</p>
+        <h2>Unsubscribe in one click</h2>
+        <p>When a sender supports it, Unsubscribe really is one click, and Hakushi remembers that you did. Trackers in images stay off until you say otherwise.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="never">
+    <div class="wrap never-row">
+      <div>
+        <p class="label">Assistants</p>
+        <h2>Reads and drafts. Never sends.</h2>
+        <p>Connect Claude, ChatGPT or Claude Code and ask "what's on this week?" or "draft a reply to Priya". Your assistant can search, read and write drafts. There is no tool that sends mail, so a malicious email can't talk it into sending one.</p>
+        <a class="text-link" href="https://github.com/smcelhinney/hakushi/blob/main/docs/MCP.md">How to connect an assistant</a>
+      </div>
+      <ul class="tools" aria-label="Assistant tools">
+        <li><code>search_mail</code><span>Search your mail servers</span></li>
+        <li><code>get_thread</code><span>Read a conversation as plain text</span></li>
+        <li><code>list_events</code><span>Look at your calendar</span></li>
+        <li><code>create_draft</code><span>Leave a draft for you to send</span></li>
+        <li class="off"><code>send</code><span>Doesn't exist</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="install" class="install">
+    <div class="wrap">
+      <p class="label">Install</p>
+      <h2>Three commands on a machine you own</h2>
+      <p>A home server, a NAS or a small VPS with Podman or Docker. Then open it in any browser, on your laptop or your phone.</p>
+      <div class="code">
+        <pre id="install-cmd"><code>git clone https://github.com/smcelhinney/hakushi.git &amp;&amp; cd hakushi
+scripts/gen-secrets.sh &gt; .env
+scripts/deploy.sh</code></pre>
+        <button class="btn small copy" type="button" data-copy="install-cmd">Copy</button>
+      </div>
+      <p class="muted">The <a class="text-link" href="https://github.com/smcelhinney/hakushi/blob/main/docs/INSTALL.md">install guide</a> covers Gmail app passwords, calendars, backups and putting it behind a Cloudflare Tunnel.</p>
+    </div>
+  </section>
+
+  <section class="faq">
+    <div class="wrap">
+      <h2>Questions</h2>
+      <details>
+        <summary>Is it free?</summary>
+        <p>Yes. Hakushi is open source under the MIT licence. You run it yourself; there is no hosted version and no account to create. If you turn on AI features, you pay your AI provider directly for what you use.</p>
+      </details>
+      <details>
+        <summary>Which mail providers work?</summary>
+        <p>Anything with IMAP and SMTP. Gmail works with an app password; for other providers you enter their IMAP and SMTP settings. Presets for Outlook, iCloud, Fastmail and others are <a class="text-link" href="https://github.com/smcelhinney/hakushi/issues/2">on the list</a>.</p>
+      </details>
+      <details>
+        <summary>Do I need the AI features?</summary>
+        <p>No. Without keys, Hakushi is a fast, quiet mail and calendar client. With them, it adds categories, summaries and a daily brief. You can keep any account away from the AI entirely.</p>
+      </details>
+      <details>
+        <summary>Where does my mail go?</summary>
+        <p>Nowhere new. Hakushi syncs with your mail servers and keeps a cache on your machine. With AI switched on, only the messages it triages are sent to the provider whose key you added.</p>
+      </details>
+      <details>
+        <summary>Is there a phone app?</summary>
+        <p>The web app is built to work in a phone browser, and you can add it to your home screen like any website. There is no app store app.</p>
+      </details>
+      <details>
+        <summary>Is it multi-user?</summary>
+        <p>No, on purpose. It's built for one person and one server, which keeps it simple and private.</p>
+      </details>
+    </div>
+  </section>
+</main>
+
+<footer class="bottom">
+  <div class="wrap bottom-row">
+    <div class="foot-brand">
+      <img class="on-light" src="/img/hakushi-mark.svg" alt="" width="30" height="40">
+      <img class="on-dark" src="/img/hakushi-mark-paper.svg" alt="" width="30" height="40">
+      <span>Hakushi is open source under the MIT licence.</span>
+    </div>
+    <nav aria-label="Footer">
+      <a href="https://github.com/smcelhinney/hakushi">GitHub</a>
+      <a href="https://github.com/smcelhinney/hakushi/tree/main/docs">Docs</a>
+      <a href="https://github.com/smcelhinney/hakushi/issues">Issues</a>
+    </nav>
+  </div>
+</footer>
+<script src="/site.js" defer></script>
+</body>
+</html>

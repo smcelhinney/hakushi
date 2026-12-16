@@ -1,5 +1,5 @@
 {
-  "name": "unified-inbox",
+  "name": "hakushi",
   "private": true,
   "workspaces": [
     "server",

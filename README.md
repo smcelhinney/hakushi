@@ -1,4 +1,11 @@
-# Unified Inbox
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/hakushi-lockup-paper.svg">
+    <img src="brand/hakushi-lockup.svg" alt="Hakushi" height="72">
+  </picture>
+</h1>
+
+**白紙 · hakushi**: a blank sheet, a clean slate. **[usehakushi.com](https://usehakushi.com)**
 
 **Status:** Working and in daily use. Possible next steps: outgoing attachments, an Electron wrapper.
 
@@ -8,18 +15,21 @@ One Node/TypeScript service on your own server holds your IMAP and CalDAV accoun
 with AI and serves a fast web UI. The same server is an MCP server (with OAuth), so Claude, ChatGPT or Claude Code can read
 and search your mail and calendar and write drafts. It can never send mail.
 
-![Home screen: AI brief, the next four days, unopened mail by category](docs/screenshots/today.jpg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/today-dark.jpg">
+  <img src="docs/screenshots/today.jpg" alt="Home screen: AI brief, the next four days, unopened mail by category">
+</picture>
 
 ## Screens
 
 <table>
 <tr>
-<td width="50%"><img src="docs/screenshots/inbox-ai-summary.png" alt="Unified inbox with an AI summary"><br><sub><b>Unified inbox</b>: every account in one list, with AI category tabs and a one-line summary.</sub></td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/inbox-ai-summary-dark.png"><img src="docs/screenshots/inbox-ai-summary.png" alt="Unified inbox with an AI summary"></picture><br><sub><b>Unified inbox</b>: every account in one list, with AI category tabs and a one-line summary.</sub></td>
 <td width="50%"><img src="docs/screenshots/inbox-spam.png" alt="A message marked likely spam"><br><sub><b>Spam</b> is badged with its likelihood, never silently moved.</sub></td>
 </tr>
 <tr>
 <td><img src="docs/screenshots/inbox-unsubscribe.png" alt="A newsletter with the Unsubscribe button"><br><sub><b>One-click unsubscribe</b> and blocked remote images for newsletters.</sub></td>
-<td><img src="docs/screenshots/calendar-week.png" alt="Calendar week view"><br><sub><b>Calendar</b>: CalDAV (Nextcloud, Radicale, …) in day, week and month views.</sub></td>
+<td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/calendar-week-dark.png"><img src="docs/screenshots/calendar-week.png" alt="Calendar week view"></picture><br><sub><b>Calendar</b>: CalDAV (Nextcloud, Radicale, …) in day, week and month views.</sub></td>
 </tr>
 <tr>
 <td><img src="docs/screenshots/calendar-month.png" alt="Calendar month view"><br><sub>Month view.</sub></td>
@@ -41,7 +51,7 @@ and search your mail and calendar and write drafts. It can never send mail.
 </tr>
 <tr>
 <td><img src="docs/screenshots/settings-mcp-log.png" alt="Settings: MCP log"><br><sub>MCP call log</sub></td>
-<td><img src="docs/screenshots/settings-today.png" alt="Settings: Today"><br><sub>Home screen photo</sub></td>
+<td><img src="docs/screenshots/settings-appearance.png" alt="Settings: Appearance"><br><sub>Appearance: Hakushi or Classic, light or dark</sub></td>
 </tr>
 </table>
 </details>
@@ -59,13 +69,14 @@ and search your mail and calendar and write drafts. It can never send mail.
 - **Calendars** over CalDAV, with create/edit/delete and recurring events.
 - **Privacy**: remote images blocked by default (per-site allowlist), HTML mail in a sandboxed iframe, RFC 8058 one-click unsubscribe.
 - **MCP server**: list, search and read mail, list events, create drafts, and optionally mark read or archive. Every call is logged.
+- **Two themes**: Hakushi (paper and ink, the default) and Classic, each in light and dark.
 - Credentials and API keys encrypted at rest (AES-GCM) with a key that stays in your `.env`.
 
 Single user by design: one owner token, no accounts system, no telemetry.
 
 ## Quick start
 ```
-git clone https://github.com/smcelhinney/unified-inbox.git && cd unified-inbox
+git clone https://github.com/smcelhinney/hakushi.git && cd hakushi
 scripts/gen-secrets.sh > .env     # back up SECRET_KEY!
 scripts/deploy.sh                 # Podman; see the install guide for Docker
 ```
@@ -78,6 +89,7 @@ Open `http://<server-ip>:8787`, sign in with `OWNER_TOKEN` from `.env`, and add 
 - [API reference](docs/API.md): the REST API the UI uses
 - [Contributing](CONTRIBUTING.md): dev setup, tests, demo data
 - [Design notes](PLAN.md): the original plan
+- Brand: logos in [`brand/`](brand), outlined from Zen Maru Gothic and Outfit (SIL OFL)
 
 ## License
 [MIT](LICENSE)

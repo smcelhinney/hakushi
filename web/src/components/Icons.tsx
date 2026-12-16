@@ -1,4 +1,5 @@
 import type { SVGProps } from "react";
+import { HakushiMark, HakushiMarkSmall } from "./Brand";
 
 type P = SVGProps<SVGSVGElement> & { size?: number };
 const base = ({ size = 18, ...p }: P) => ({
@@ -49,14 +50,8 @@ export const IconPlus = (p: P) => (<svg {...base(p)}><path d="M12 5v14M5 12h14" 
 
 export const IconSparkle = (p: P) => (<svg {...base(p)}><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z" /><path d="M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7z" /></svg>);
 
-export const LogoMark = ({ size = 28 }: { size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden>
-    <rect width="64" height="64" rx="16" fill="var(--accent)" />
-    <path d="M14 20a4 4 0 0 1 4-4h28a4 4 0 0 1 4 4v20a4 4 0 0 1-4 4H18a4 4 0 0 1-4-4z" fill="#fff" />
-    <path d="M16 20l16 11 16-11" fill="none" stroke="var(--accent)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
-    <path d="M18 48h28" stroke="#fff" strokeOpacity=".45" strokeWidth="4" strokeLinecap="round" />
-  </svg>
-);
+/** The Hakushi mark (see Brand.tsx), sized by height; the compact は mark below 48px where the full kana would blur. */
+export const LogoMark = ({ size = 28 }: { size?: number }) => (size < 48 ? <HakushiMarkSmall height={size} /> : <HakushiMark height={size} />);
 
 /** Icon for a folder from its IMAP special-use flag. */
 export function FolderIcon({ specialUse, ...p }: P & { specialUse: string | null }) {

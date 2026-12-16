@@ -1,4 +1,4 @@
-# Plan: Unified Inbox (Spark-lite)
+# Plan: Hakushi (originally "Unified Inbox", Spark-lite)
 
 _v1 drafted 2026-12-16. v2 same day: switched to server-first with an MCP endpoint._
 

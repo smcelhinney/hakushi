@@ -52,7 +52,7 @@ export async function oneClickUnsubscribe(url: string, fetchImpl: typeof fetch =
   try {
     const res = await fetchImpl(u, {
       method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded", "user-agent": "UnifiedInbox/1.0 (one-click unsubscribe)" },
+      headers: { "content-type": "application/x-www-form-urlencoded", "user-agent": "Hakushi/1.0 (one-click unsubscribe)" },
       body: "List-Unsubscribe=One-Click",
       redirect: "manual",
       signal: AbortSignal.timeout(10_000),

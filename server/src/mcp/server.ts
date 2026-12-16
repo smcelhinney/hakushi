@@ -74,7 +74,7 @@ const fail = (msg: string) => ({ content: [{ type: "text" as const, text: msg }]
 export function buildMcpServer(deps: McpDeps, client?: string): McpServer {
   const { db, store, sync, settings } = deps;
   const server = new McpServer(
-    { name: "unified-inbox", version: "0.1.0" },
+    { name: "hakushi", version: "0.1.0" },
     {
       instructions: `Personal mail hub for the owner's IMAP accounts (Gmail + Spacemail). Messages have numeric ids. ${UNTRUSTED}`,
     },

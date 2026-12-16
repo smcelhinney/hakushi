@@ -21,7 +21,7 @@ export function mcpRoutes(deps: McpDeps & { ownerToken: string; oauth?: OAuthSto
     if (!token || !(oauthClient || deps.settings.checkToken(token) || tokenMatches(token, deps.ownerToken))) {
       // Tells MCP clients where to start OAuth (RFC 9728).
       return c.json({ error: "unauthorized" }, 401, {
-        "WWW-Authenticate": `Bearer realm="unified-inbox", resource_metadata="${resourceMetadataUrl(c)}"`,
+        "WWW-Authenticate": `Bearer realm="hakushi", resource_metadata="${resourceMetadataUrl(c)}"`,
         "Access-Control-Allow-Origin": "*",
         "Access-Control-Expose-Headers": "WWW-Authenticate",
       });
