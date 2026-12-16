@@ -10,8 +10,6 @@ CLAUDE.md
 tools/demo/.data/
 tools/demo/.radicale/
 
-# Cloudflare deploy credentials (scripts/save-cf-token.sh)
-.cloudflare.env
 
 # The marketing site lives in its own (private) repo, cloned here as site/
 site/
