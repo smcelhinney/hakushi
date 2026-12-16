@@ -668,7 +668,7 @@ function AppearanceTab() {
       <h2>Appearance</h2>
       <p className="muted">Saved in this browser.</p>
 
-      <h3>Theme</h3>
+      <h3 className="appearance-h">Theme</h3>
       <div className="theme-choices" role="radiogroup" aria-label="Theme">
         {THEMES.map((t) => (
           <button key={t.id} type="button" role="radio" aria-checked={a.name === t.id} className={`theme-choice ${a.name === t.id ? "on" : ""}`} onClick={() => change({ ...a, name: t.id })}>
@@ -681,7 +681,7 @@ function AppearanceTab() {
         ))}
       </div>
 
-      <h3>Mode</h3>
+      <h3 className="appearance-h">Mode</h3>
       <div className="seg" role="radiogroup" aria-label="Mode">
         {MODES.map((m) => (
           <button key={m.id} type="button" role="radio" aria-checked={a.mode === m.id} className={a.mode === m.id ? "on" : ""} onClick={() => change({ ...a, mode: m.id })}>
@@ -691,7 +691,7 @@ function AppearanceTab() {
       </div>
 
       <h3 className="appearance-h">Accent</h3>
-      <p className="muted small">Unread dots, counts, links, focus rings and the calendar's now-line. Adjusted per mode so it stays readable.</p>
+      <p className="muted small appearance-hint">Unread dots, counts, links, focus rings and the calendar's now-line. Adjusted per mode so it stays readable.</p>
       <div className="accent-choices" role="radiogroup" aria-label="Accent colour">
         <button type="button" role="radio" aria-checked={!a.accent} className={`accent-choice theme-default ${!a.accent ? "on" : ""}`} onClick={() => change({ ...a, accent: null })} title="The theme's own accent">
           <span className="accent-dot" style={{ background: a.name === "classic" ? "#3b82f6" : "#c2412d" }} aria-hidden="true" />
