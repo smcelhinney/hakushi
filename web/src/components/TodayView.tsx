@@ -94,6 +94,7 @@ export function TodayView({ tick, onOpenMessage, onOpenCalendar, onMenu, onOpenS
     try {
       const d = await api.today(startOfDay(new Date()), TZ);
       setData(d);
+      rememberShape(d);
       setError(null);
       // Refresh the brief in the background when its inputs changed (once per fingerprint change).
       if (d.briefAvailable && d.briefStale && asked.current !== d.start + (d.brief?.fingerprint ?? "")) {
@@ -117,6 +118,15 @@ export function TodayView({ tick, onOpenMessage, onOpenCalendar, onMenu, onOpenS
   };
 
   const days = [0, 1, 2, 3].map((i) => addDays(today, i));
+  const [shape] = useState(loadShape); // last load's layout, so the skeleton matches it
+  const briefRef = useRef<HTMLDivElement>(null);
+  const daysRef = useRef<HTMLDivElement>(null);
+  // After real content renders, remember how tall it was so the next load's placeholder holds the same space.
+  useEffect(() => {
+    if (!data || briefBusy) return;
+    const id = requestAnimationFrame(() => rememberHeights(briefRef.current?.offsetHeight, daysRef.current?.offsetHeight));
+    return () => cancelAnimationFrame(id);
+  }, [data, briefBusy]);
   const unreadTotal = data ? GROUPS.filter((g) => g.key !== "spam").reduce((n, g) => n + data.mail[g.key].length, 0) : 0;
   const todaysEvents = data ? data.events.filter((e) => eventOn(e, today)).length : 0;
 
@@ -145,7 +155,7 @@ export function TodayView({ tick, onOpenMessage, onOpenCalendar, onMenu, onOpenS
         {error && <div className="banner error">{error}</div>}
 
         {/* AI brief */}
-        <div className="brief card">
+        <div className="brief card" ref={briefRef} style={!data && shape.briefHeight ? { minHeight: shape.briefHeight } : undefined}>
           <div className="brief-head">
             <IconSparkle size={16} className="ai-icon" />
             <strong className="grow">Brief</strong>
@@ -156,11 +166,11 @@ export function TodayView({ tick, onOpenMessage, onOpenCalendar, onMenu, onOpenS
             )}
           </div>
           {!data ? (
-            <div className="shimmer" />
+            shape.brief ? <BriefSkeleton rows={shape.briefRows} /> : <div className="skel skel-line" style={{ width: "62%" }} />
           ) : !data.briefAvailable ? (
-            <p className="muted small">Turn on AI and add a Claude key to get a short written brief here. <button className="link" onClick={onOpenSettings}>Settings → AI</button></p>
+            <p className="muted small appear">Turn on AI and add a Claude key to get a short written brief here. <button className="link" onClick={onOpenSettings}>Settings → AI</button></p>
           ) : data.brief ? (
-            <div className={briefBusy ? "brief-body updating" : "brief-body"}>
+            <div className={`brief-body appear ${briefBusy ? "updating" : ""}`}>
               <p className="brief-headline">{data.brief.headline}</p>
               <ul className="brief-items">
                 {(data.brief.items ?? (data.brief.points ?? []).map((text) => ({ icon: "event", text }))).map((it, i) => (
@@ -176,9 +186,9 @@ export function TodayView({ tick, onOpenMessage, onOpenCalendar, onMenu, onOpenS
               </div>
             </div>
           ) : briefBusy ? (
-            <div className="shimmer" />
+            <BriefSkeleton rows={shape.briefRows} />
           ) : (
-            <p className="muted small">{data.briefError ? `Couldn't write a brief: ${data.briefError}` : "No brief yet."}</p>
+            <p className="muted small appear">{data.briefError ? `Couldn't write a brief: ${data.briefError}` : "No brief yet."}</p>
           )}
         </div>
 
@@ -187,8 +197,8 @@ export function TodayView({ tick, onOpenMessage, onOpenCalendar, onMenu, onOpenS
           <h2>Coming up</h2>
           <button className="link" onClick={onOpenCalendar}>Open calendar</button>
         </div>
-        <div className="days">
-          {days.map((d) => {
+        <div className="days" ref={daysRef} style={!data && shape.daysHeight ? { minHeight: shape.daysHeight } : undefined}>
+          {days.map((d, i) => {
             const evs = data ? data.events.filter((e) => eventOn(e, d)).sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start.localeCompare(b.start)) : [];
             const mentions = data ? data.mentioned.filter((m) => mentionedOn(m, d)) : [];
             return (
@@ -197,15 +207,16 @@ export function TodayView({ tick, onOpenMessage, onOpenCalendar, onMenu, onOpenS
                   <span className="day-name">{dayLabel(d, today)}</span>
                   <span className="muted small">{d.toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span>
                 </div>
-                {evs.length === 0 && mentions.length === 0 && <div className="muted small day-empty">Nothing planned</div>}
+                {!data && Array.from({ length: shape.dayLines[i] ?? 2 }, (_, n) => <div key={n} className="skel skel-line skel-day" style={{ width: `${[82, 58, 70, 64][n % 4]}%` }} />)}
+                {data && evs.length === 0 && mentions.length === 0 && <div className="muted small day-empty appear">Nothing planned</div>}
                 {evs.map((e) => (
-                  <div key={e.id} className="day-ev" style={{ ["--ev" as string]: e.colour ?? "#3b82f6" }} title={e.calendar}>
+                  <div key={e.id} className="day-ev appear" style={{ ["--ev" as string]: e.colour ?? "#3b82f6" }} title={e.calendar}>
                     <span className="day-ev-time">{e.allDay ? "All day" : fmtTime(parseEventTime(e.start))}</span>
                     <span className="day-ev-title">{e.title}{e.location && <span className="muted"> · {e.location}</span>}</span>
                   </div>
                 ))}
                 {mentions.map((m) => (
-                  <button key={m.id} className="day-ev mention" onClick={() => onOpenMessage(m.id)} title="Mentioned in an email">
+                  <button key={m.id} className="day-ev mention appear" onClick={() => onOpenMessage(m.id)} title="Mentioned in an email">
                     <span className="day-ev-time"><IconMail size={13} /></span>
                     <span className="day-ev-title">{m.subject}</span>
                   </button>
@@ -219,13 +230,14 @@ export function TodayView({ tick, onOpenMessage, onOpenCalendar, onMenu, onOpenS
         <div className="today-section-head">
           <h2>Unopened mail</h2>
         </div>
-        {data && unreadTotal === 0 && <div className="card zero">Inbox zero. Nothing unread across your accounts.</div>}
+        {!data && <MailSkeleton />}
+        {data && unreadTotal === 0 && <div className="card zero appear">Inbox zero. Nothing unread across your accounts.</div>}
         {data &&
           GROUPS.filter((g) => data.mail[g.key].length).map((g) => {
             const list = data.mail[g.key];
             const isOpen = open[g.key] ?? !g.collapsed;
             return (
-              <div key={g.key} className={`mail-group card ${g.key}`}>
+              <div key={g.key} className={`mail-group card appear ${g.key}`}>
                 <button className="mail-group-head" onClick={() => setOpen((o) => ({ ...o, [g.key]: !isOpen }))} aria-expanded={isOpen}>
                   <span className="grow">{g.label}</span>
                   <span className="count subtle">{list.length}</span>
@@ -258,5 +270,84 @@ export function TodayView({ tick, onOpenMessage, onOpenCalendar, onMenu, onOpenS
         )}
       </div>
     </section>
+  );
+}
+
+/** The last load's layout (per browser), so the loading skeleton has the same shape and nothing jumps. */
+type Shape = { brief: boolean; briefRows: number; dayLines: number[]; briefHeight?: number; daysHeight?: number };
+const SHAPE_KEY = "today.shape";
+function loadShape(): Shape {
+  try {
+    const v = JSON.parse(localStorage.getItem(SHAPE_KEY) ?? "null") as Partial<Shape> | null;
+    if (v && Array.isArray(v.dayLines))
+      return {
+        brief: v.brief !== false,
+        briefRows: Math.min(6, Math.max(1, Number(v.briefRows) || 3)),
+        dayLines: v.dayLines.map((n) => Math.min(6, Math.max(1, Number(n) || 1))),
+        briefHeight: Math.min(800, Number(v.briefHeight) || 0) || undefined,
+        daysHeight: Math.min(1200, Number(v.daysHeight) || 0) || undefined,
+      };
+  } catch {
+    /* storage blocked */
+  }
+  return { brief: true, briefRows: 3, dayLines: [2, 2, 2, 2] };
+}
+function rememberShape(d: Today) {
+  const start = startOfDay(new Date());
+  const shape: Shape = {
+    brief: d.briefAvailable,
+    briefRows: d.brief?.items?.length ?? d.brief?.points?.length ?? 3,
+    dayLines: [0, 1, 2, 3].map((i) => {
+      const day = addDays(start, i);
+      return Math.max(1, d.events.filter((e) => eventOn(e, day)).length + d.mentioned.filter((m) => mentionedOn(m, day)).length);
+    }),
+  };
+  try {
+    const prev = JSON.parse(localStorage.getItem(SHAPE_KEY) ?? "{}") as Partial<Shape>;
+    localStorage.setItem(SHAPE_KEY, JSON.stringify({ ...prev, ...shape }));
+  } catch {
+    /* storage blocked */
+  }
+}
+function rememberHeights(briefHeight?: number, daysHeight?: number) {
+  try {
+    const prev = JSON.parse(localStorage.getItem(SHAPE_KEY) ?? "{}") as Partial<Shape>;
+    localStorage.setItem(SHAPE_KEY, JSON.stringify({ ...prev, briefHeight, daysHeight }));
+  } catch {
+    /* storage blocked */
+  }
+}
+
+/** Placeholder shaped like a brief: a headline, three icon rows and the footer line. */
+function BriefSkeleton({ rows = 3 }: { rows?: number }) {
+  return (
+    <div className="brief-skel" aria-hidden="true">
+      <div className="skel skel-title" style={{ width: "58%" }} />
+      {Array.from({ length: rows }, (_, n) => (
+        <div key={n} className="brief-skel-row">
+          <div className="skel skel-icon" />
+          <div className="skel skel-line" style={{ width: `${[66, 48, 57, 61, 44, 53][n % 6]}%` }} />
+        </div>
+      ))}
+      <div className="skel skel-tiny" style={{ width: "18%" }} />
+    </div>
+  );
+}
+
+/** Placeholder shaped like a mail group with two rows. */
+function MailSkeleton() {
+  return (
+    <div className="mail-group card" aria-hidden="true">
+      <div className="mail-group-head"><div className="skel skel-line" style={{ width: 96 }} /></div>
+      {["72%", "54%"].map((w) => (
+        <div key={w} className="today-row skel-row">
+          <div className="skel skel-avatar" />
+          <div className="today-row-main">
+            <div className="skel skel-line" style={{ width: "28%" }} />
+            <div className="skel skel-line" style={{ width: w }} />
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }

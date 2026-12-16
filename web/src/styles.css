@@ -493,9 +493,9 @@ label.check { padding-bottom: 0; }
 /* ---------- today ---------- */
 .home-screen { position: relative; overflow-y: auto; min-height: 0; background: var(--bg-reader); overscroll-behavior: contain; display: flex; isolation: isolate; }
 /* margin: auto centres both ways when there's room and falls back to the top (no clipping) when there isn't. */
-.today-inner { position: relative; z-index: 1; width: min(1040px, 100%); margin: auto; padding: 32px 28px 56px; display: flex; flex-direction: column; gap: 14px; }
+.today-inner { position: relative; z-index: 1; width: min(1040px, 100%); margin: 0 auto; padding: max(32px, 12vh) 28px 56px; /* top-anchored: loading never shifts the header */ display: flex; flex-direction: column; gap: 14px; }
 .today-header { display: flex; align-items: center; gap: 10px; }
-.today-header h1 { margin: 0 0 2px; font-size: 26px; }
+.today-header h1 { margin: 0 0 2px; font-size: 34px; letter-spacing: -0.01em; } /* same size with or without a photo, so nothing shifts when it loads */
 .card { background: var(--bg-list); border: 1px solid var(--border); border-radius: 12px; }
 .brief { padding: 14px 16px; }
 .brief-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
@@ -558,12 +558,11 @@ label.check { padding-bottom: 0; }
 .home-screen.has-bg .day.is-today { border-color: var(--accent); }
 .home-screen.has-bg .today-header, .home-screen.has-bg .today-section-head h2 { color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5), 0 2px 18px rgba(0, 0, 0, 0.55); }
 .home-screen.has-bg .today-header .muted { color: rgba(255, 255, 255, 0.85); }
-.home-screen.has-bg .today-header h1 { font-size: 34px; letter-spacing: -0.01em; }
 .home-screen.has-bg .today-section-head .link { color: #fff; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6); }
 .home-screen.has-bg .today-header .icon-btn { color: #fff; }
 .photo-credit { align-self: flex-end; margin-top: 4px; font-size: 11px; color: rgba(255, 255, 255, 0.75); text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7); }
 .photo-credit a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
-@media (max-width: 680px) { .today.has-bg .today-header h1 { font-size: 26px; } }
+@media (max-width: 680px) { .today-header h1 { font-size: 26px; } }
 @media (prefers-reduced-motion: reduce) { .today-bg-img { transition: opacity 0.3s; transform: none; } }
 .today-row-top .small { white-space: nowrap; flex: none; }
 
@@ -680,3 +679,21 @@ label.check { padding-bottom: 0; }
 .attachment-name { font-size: 13px; color: var(--text); }
 .attachment-dl { color: var(--muted); }
 .attachment-dl:hover { color: var(--text); }
+
+/* ---------- loading skeletons + fade-in ---------- */
+.skel { border-radius: 6px; background: linear-gradient(90deg, var(--bg-hover) 25%, color-mix(in srgb, var(--bg-hover) 55%, var(--bg-elev)) 50%, var(--bg-hover) 75%); background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite; }
+.skel-line { height: 14px; max-width: 100%; }
+.skel-title { height: 18px; margin: 6px 0 4px; }
+.skel-tiny { height: 10px; margin-top: 2px; }
+.skel-icon { width: 34px; height: 34px; border-radius: 10px; flex: none; }
+.skel-avatar { width: 32px; height: 32px; border-radius: 50%; flex: none; }
+.skel-row .today-row-main { gap: 8px; justify-content: center; }
+.brief-skel { display: flex; flex-direction: column; gap: 10px; padding-top: 2px; }
+.brief-skel-row { display: flex; align-items: center; gap: 12px; }
+.skel-day { height: 13px; margin: 2px 0; }
+.appear { animation: appear 0.2s ease-out both; }
+@keyframes appear { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .skel { animation: none; }
+  .appear { animation: none; }
+}
