@@ -17,7 +17,8 @@ cookie writes also need `X-UI: 1`). `GET /api/events` is a Server-Sent Events st
 - `GET /api/inbox?all=0|1&account=&limit=&before=`: unified INBOX, unread only by default, cursor paging (`next`)
 - `GET /api/folders`: accounts → visible folders with unread/total + sync state
 - `GET /api/folders/:id/messages?refresh=1&limit=&before=`: syncs that folder on first open
-- `GET /api/messages/:id`: full message; body downloaded + cached on first open (`bodyHtml` is raw, must be sanitised by the UI)
+- `GET /api/messages/:id`: full message; body downloaded + cached on first open (`bodyHtml` is raw, must be sanitised by the UI; embedded `cid:` images are already inlined as data: URIs). Includes `attachments: [{part, filename, mime, size}]`
+- `GET /api/messages/:id/attachments/:part[?inline=1]`: download one attachment (decoded, up to 50 MB). `inline=1` previews images and PDFs in the browser; every other type is always served as a download (`application/octet-stream`, `nosniff`, sandbox CSP)
 - `POST /api/messages/:id/seen` `{seen}` · `POST /api/messages/:id/archive` · `POST /api/messages/:id/move` `{folderId}` (same account only, not Drafts; drag a row onto a sidebar folder) · `POST /api/messages/archive` `{ids[]}` (each account's archive; returns archived + failed per account) · `POST /api/messages/move` `{ids[], folderId}` (all from the folder's account)
 - `GET /api/search?q=&scope=local|server&account=&limit=`: local = cached mail, every word must match sender/subject/preview/summary; server = searches the mail servers (Gmail All Mail with Gmail syntax; others Inbox/Archive/Sent)
 - `GET /api/sync/status`

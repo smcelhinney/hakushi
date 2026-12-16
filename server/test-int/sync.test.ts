@@ -228,4 +228,47 @@ describe("mail sync against Dovecot", () => {
     expect((await admin.status("Sent", { messages: true })).messages).toBe(6); // 3 seeded + Lunch? + 2
     expect((await admin.status("Archive", { messages: true })).messages).toBe(4); // Invoice + Quarterly report + 2
   });
+
+  it("lists attachments, embeds inline images and downloads parts safely", async () => {
+    const png = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a5a20000000049454e44ae426082", "hex");
+    const pdf = Buffer.from("%PDF-1.4\n% demo invoice\n%%EOF\n");
+    const b64 = (b: Buffer) => b.toString("base64").replace(/.{76}/g, "$&\r\n");
+    const body = [
+      "--mix", 'Content-Type: multipart/related; boundary="rel"', "",
+      "--rel", "Content-Type: text/html; charset=utf-8", "", '<p>Invoice attached.</p><img src="cid:logo@test">',
+      "--rel", "Content-Type: image/png; name=logo.png", "Content-ID: <logo@test>", "Content-Disposition: inline", "Content-Transfer-Encoding: base64", "", b64(png),
+      "--rel--",
+      "--mix", "Content-Type: application/pdf; name=x.pdf", 'Content-Disposition: attachment; filename="=?UTF-8?Q?Rechnung_M=C3=A4rz.pdf?="', "Content-Transfer-Encoding: base64", "", b64(pdf),
+      "--mix", "Content-Type: text/html; name=page.html", 'Content-Disposition: attachment; filename="page.html"', "", "<script>alert(1)</script>",
+      "--mix--", "",
+    ].join("\r\n");
+    await admin.append("INBOX", mail({ from: "Billing <billing@test>", subject: "Invoice with attachments", body, contentType: 'multipart/mixed; boundary="mix"' }));
+    const find = async () => (await api("GET", "/api/inbox?all=1&limit=200")).json.items.find((i: any) => i.subject === "Invoice with attachments");
+    const item = await until(find, "attachment message synced");
+    expect(item.hasAttachments).toBe(true);
+
+    const msg = (await api("GET", `/api/messages/${item.id}`)).json;
+    expect(msg.attachments).toEqual([
+      { part: "2", filename: "Rechnung März.pdf", mime: "application/pdf", size: expect.any(Number) },
+      { part: "3", filename: "page.html", mime: "text/html", size: expect.any(Number) },
+    ]);
+    expect(msg.bodyHtml).toContain(`data:image/png;base64,${png.toString("base64")}`);
+    expect(msg.bodyHtml).not.toContain("cid:");
+
+    const get = (path: string) => app.request(path, { headers: { authorization: `Bearer ${TOKEN}` } });
+    const dl = await get(`/api/messages/${item.id}/attachments/2`);
+    expect(dl.status).toBe(200);
+    expect(Buffer.from(await dl.arrayBuffer()).equals(pdf)).toBe(true);
+    expect(dl.headers.get("content-disposition")).toBe(`attachment; filename="Rechnung M_rz.pdf"; filename*=UTF-8''${encodeURIComponent("Rechnung März.pdf")}`);
+    const preview = await get(`/api/messages/${item.id}/attachments/2?inline=1`);
+    expect(preview.headers.get("content-type")).toBe("application/pdf");
+    expect(preview.headers.get("content-disposition")).toMatch(/^inline;/);
+    // An HTML attachment is never served as HTML, even when asked to preview it.
+    const page = await get(`/api/messages/${item.id}/attachments/3?inline=1`);
+    expect(page.headers.get("content-type")).toBe("application/octet-stream");
+    expect(page.headers.get("content-disposition")).toMatch(/^attachment;/);
+    expect(page.headers.get("content-security-policy")).toContain("sandbox");
+    expect(page.headers.get("x-content-type-options")).toBe("nosniff");
+    expect((await get(`/api/messages/${item.id}/attachments/9`)).status).toBe(404);
+  });
 });

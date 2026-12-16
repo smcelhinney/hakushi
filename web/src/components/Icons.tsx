@@ -45,6 +45,7 @@ export const IconReply = (p: P) => (<svg {...base(p)}><path d="M9 14 4 9l5-5" />
 export const IconReplyAll = (p: P) => (<svg {...base(p)}><path d="M7 14 2 9l5-5" /><path d="M12 14 7 9l5-5" /><path d="M7 9h9a5 5 0 0 1 5 5v5" /></svg>);
 export const IconForward = (p: P) => (<svg {...base(p)}><path d="m15 14 5-5-5-5" /><path d="M20 9H9a5 5 0 0 0-5 5v5" /></svg>);
 
+export const IconDownload = (p: P) => (<svg {...base(p)}><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>);
 export const IconCheck = (p: P) => (<svg {...base(p)}><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>);
 export const IconPlus = (p: P) => (<svg {...base(p)}><path d="M12 5v14M5 12h14" /></svg>);
 

@@ -1,3 +1,4 @@
+import type { AttachmentInfo } from "../mail/mime.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { DB } from "../db.js";
@@ -186,22 +187,26 @@ export function buildMcpServer(deps: McpDeps, client?: string): McpServer {
     "get_message",
     {
       title: "Read a message",
-      description: `Full message by id: headers, AI triage and the plain-text body (long bodies are truncated). ${UNTRUSTED}`,
+      description: `Full message by id: headers, AI triage, attachment names/types/sizes and the plain-text body (long bodies are truncated). ${UNTRUSTED}`,
       inputSchema: { id: z.number().int(), max_chars: z.number().int().min(500).max(50_000).default(15_000) },
       annotations: { readOnlyHint: true },
     },
     logged("get_message", async ({ id, max_chars }) => {
       const loc = store.messageLocation(id);
       if (!loc) return fail(`No message with id ${id}.`);
+      const known = db.prepare("SELECT attachments_json FROM messages WHERE id = ?").get(id) as { attachments_json: string | null };
       if (!loc.body_fetched) await syncFor(loc.account_id).fetchBody(id);
+      else if (known.attachments_json === null) await Promise.resolve().then(() => syncFor(loc.account_id).fetchBody(id)).catch(() => {});
       const row = db.prepare(`${SELECT} WHERE m.id = ?`).get(id) as Row;
-      const b = db.prepare("SELECT body_text, body_html FROM messages WHERE id = ?").get(id) as { body_text: string | null; body_html: string | null };
+      const b = db.prepare("SELECT body_text, body_html, attachments_json FROM messages WHERE id = ?").get(id) as { body_text: string | null; body_html: string | null; attachments_json: string | null };
+      const attachments = (JSON.parse(b.attachments_json ?? "[]") as AttachmentInfo[]).filter((a) => !a.inline).map((a) => ({ filename: a.filename, type: a.mime, size_bytes: a.size }));
       const text = (b.body_text?.trim() ? b.body_text : b.body_html ? htmlToText(b.body_html) : "") ?? "";
       const max = max_chars ?? 15_000;
       return json({
         ...item(row),
         to: row.to_addrs,
         note: UNTRUSTED,
+        attachments,
         body: text.length > max ? `${text.slice(0, max)}\n…[truncated, ${text.length - max} more characters]` : text,
       });
     }),

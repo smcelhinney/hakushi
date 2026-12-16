@@ -48,6 +48,10 @@ await open("Congratulations Alex!");
 await shot("inbox-spam");
 await open("Issue #142");
 await shot("inbox-unsubscribe");
+await open("Photos from the hike");
+await page.waitForSelector(".attachment-thumb");
+await page.waitForFunction(() => [...document.querySelectorAll(".attachment-thumb")].every((i) => i.complete && i.naturalWidth > 0));
+await shot("inbox-attachments");
 
 // 3. Settings: every section, and each AI tab.
 await page.click('.rail-btn[title="Settings"]');

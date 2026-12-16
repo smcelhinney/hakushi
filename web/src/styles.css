@@ -666,3 +666,17 @@ label.check { padding-bottom: 0; }
 .theme-choice.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .theme-swatches { display: flex; gap: 6px; margin-bottom: 4px; }
 .theme-swatches span { width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--border); }
+
+/* ---------- attachments ---------- */
+.attachments { margin-top: 14px; }
+.attachments-head { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.attachment-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.attachment { display: flex; align-items: center; gap: 2px; max-width: 100%; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-elev); padding: 4px 4px 4px 6px; }
+.attachment:hover { border-color: var(--muted); }
+.attachment-open { display: flex; align-items: center; gap: 10px; min-width: 0; color: inherit; text-decoration: none; padding: 2px 4px 2px 0; }
+.attachment-thumb { width: 40px; height: 40px; object-fit: cover; border-radius: 6px; background: var(--bg-hover); flex: none; }
+.attachment-kind { width: 40px; height: 40px; border-radius: 6px; background: var(--bg-hover); color: var(--text-dim); display: grid; place-items: center; font-size: 10.5px; font-weight: 600; letter-spacing: 0.04em; flex: none; }
+.attachment-text { display: flex; flex-direction: column; min-width: 0; max-width: 240px; }
+.attachment-name { font-size: 13px; color: var(--text); }
+.attachment-dl { color: var(--muted); }
+.attachment-dl:hover { color: var(--text); }

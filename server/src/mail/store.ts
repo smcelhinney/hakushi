@@ -1,3 +1,4 @@
+import type { AttachmentInfo } from "./mime.js";
 import type { DB } from "../db.js";
 import type { Vault } from "../crypto.js";
 import type { ImapCredentials } from "../imap/test-connection.js";
@@ -216,15 +217,21 @@ export class MailStore {
     id: number,
     text: string | null,
     html: string | null,
-    extra: { cc?: string | null; replyTo?: string | null; references?: string | null; listUnsubscribe?: string | null; listUnsubscribePost?: string | null } = {},
+    extra: { cc?: string | null; replyTo?: string | null; references?: string | null; listUnsubscribe?: string | null; listUnsubscribePost?: string | null; attachments?: AttachmentInfo[] } = {},
   ) {
     this.db
       .prepare(
         `UPDATE messages SET body_text = ?, body_html = ?, body_fetched = 1,
            cc_addrs = COALESCE(cc_addrs, ?), reply_to = COALESCE(reply_to, ?), references_hdr = COALESCE(references_hdr, ?),
-           list_unsubscribe = COALESCE(list_unsubscribe, ?), list_unsubscribe_post = COALESCE(list_unsubscribe_post, ?) WHERE id = ?`,
+           list_unsubscribe = COALESCE(list_unsubscribe, ?), list_unsubscribe_post = COALESCE(list_unsubscribe_post, ?),
+           attachments_json = COALESCE(?, attachments_json), has_attachments = COALESCE(?, has_attachments) WHERE id = ?`,
       )
-      .run(text, html, extra.cc ?? null, extra.replyTo ?? null, extra.references ?? null, extra.listUnsubscribe ?? null, extra.listUnsubscribePost ?? null, id);
+      .run(
+        text, html, extra.cc ?? null, extra.replyTo ?? null, extra.references ?? null, extra.listUnsubscribe ?? null, extra.listUnsubscribePost ?? null,
+        extra.attachments ? JSON.stringify(extra.attachments) : null,
+        extra.attachments ? (extra.attachments.some((a) => !a.inline) ? 1 : 0) : null,
+        id,
+      );
   }
 
   /** The Drafts folder: special-use \\Drafts, else one named "Drafts". */

@@ -3,7 +3,7 @@ import type { ImapFlow, FetchMessageObject, FetchQueryObject, SearchObject } fro
 import { simpleParser } from "mailparser";
 import { makeClient, type ClientExtras } from "../imap/client.js";
 import { MailStore, toSequenceSet, type FolderRow, type MessageInsert } from "./store.js";
-import { findTextParts, formatAddresses, htmlToText, makeSnippet, parseHeaderBlock, threadKey, toIso, type BodyNode } from "./mime.js";
+import { findTextParts, formatAddresses, htmlToText, listAttachments, makeSnippet, parseHeaderBlock, threadKey, toIso, type BodyNode } from "./mime.js";
 
 export type SyncState = "stopped" | "connecting" | "syncing" | "idle" | "error";
 
@@ -30,6 +30,10 @@ const PREVIEW_BYTES = 8 * 1024;
 const PREVIEW_BYTES_HTML = 64 * 1024; // HTML-only mail often starts with a lot of CSS
 const PREVIEW_CHARS = 4 * 1024;
 const MAX_BODY_BYTES = 25 * 1024 * 1024;
+const MAX_ATTACHMENT_BYTES = 50 * 1024 * 1024;
+// Images embedded in HTML (cid:) are inlined as data: URIs, so the sandboxed email frame can show them without cookies.
+const MAX_INLINE_IMAGE_BYTES = 3 * 1024 * 1024;
+const MAX_INLINE_TOTAL_BYTES = 10 * 1024 * 1024;
 
 export class AccountSync extends EventEmitter {
   state: SyncState = "stopped";
@@ -437,10 +441,12 @@ export class AccountSync extends EventEmitter {
     await this.withWorker(async (c) => {
       const lock = await c.getMailboxLock(loc.path);
       try {
+        const structure = await c.fetchOne(String(loc.uid), { bodyStructure: true }, { uid: true });
+        const attachments = listAttachments(structure ? (structure.bodyStructure as BodyNode | undefined) : undefined);
         const dl = await c.download(String(loc.uid), undefined, { uid: true, maxBytes: MAX_BODY_BYTES });
         if (!dl.content) throw new Error("message no longer on server");
         const parsed = await simpleParser(dl.content);
-        const html = typeof parsed.html === "string" ? parsed.html : null;
+        const html = typeof parsed.html === "string" ? embedInlineImages(parsed.html, parsed.attachments) : null;
         const addr = (a: unknown) => (a ? (Array.isArray(a) ? a.map((x) => x.text).join(", ") : (a as { text: string }).text) : null);
         const refs = Array.isArray(parsed.references) ? parsed.references.join(" ") : (parsed.references ?? null);
         const hdr = (k: string) => {
@@ -451,7 +457,7 @@ export class AccountSync extends EventEmitter {
         const rawUnsub = parsed.headerLines.find((l) => l.key === "list-unsubscribe")?.line.replace(/^list-unsubscribe:\s*/i, "") ?? null;
         this.store.setBody(messageId, parsed.text ?? (html ? htmlToText(html) : null), html, {
           cc: addr(parsed.cc), replyTo: addr(parsed.replyTo), references: refs,
-          listUnsubscribe: rawUnsub, listUnsubscribePost: hdr("list-unsubscribe-post"),
+          listUnsubscribe: rawUnsub, listUnsubscribePost: hdr("list-unsubscribe-post"), attachments,
         });
       } finally {
         lock.release();
@@ -484,6 +490,29 @@ export class AccountSync extends EventEmitter {
       try {
         const m = await c.fetchOne(String(loc.uid), { headers: [field] }, { uid: true });
         return (m && parseHeaderBlock(m.headers)[field.toLowerCase()]) || "";
+      } finally {
+        lock.release();
+      }
+    });
+  }
+
+  /** Download one attachment (a body part, decoded). Refuses parts larger than MAX_ATTACHMENT_BYTES. */
+  async downloadPart(messageId: number, part: string): Promise<{ content: Buffer; contentType: string | null }> {
+    const loc = this.store.messageLocation(messageId);
+    if (!loc || loc.account_id !== this.accountId) throw new Error("message not found");
+    return this.withWorker(async (c) => {
+      const lock = await c.getMailboxLock(loc.path);
+      try {
+        const dl = await c.download(String(loc.uid), part, { uid: true, maxBytes: MAX_ATTACHMENT_BYTES + 1 });
+        if (!dl.content) throw new Error("attachment not found on the server");
+        const chunks: Buffer[] = [];
+        let total = 0;
+        for await (const chunk of dl.content as AsyncIterable<Buffer>) {
+          total += chunk.length;
+          if (total > MAX_ATTACHMENT_BYTES) throw new Error("attachment is too large to download here (over 50 MB)");
+          chunks.push(chunk);
+        }
+        return { content: Buffer.concat(chunks), contentType: dl.meta?.contentType ?? null };
       } finally {
         lock.release();
       }
@@ -627,6 +656,22 @@ export class AccountSync extends EventEmitter {
 }
 
 // ---------- helpers ----------
+
+/** Replace cid: references with data: URIs for the message's own embedded images (size-capped). */
+export function embedInlineImages(html: string, parts: Array<{ cid?: string; contentType: string; content: Buffer; size?: number }>): string {
+  let budget = MAX_INLINE_TOTAL_BYTES;
+  let out = html;
+  for (const p of parts) {
+    if (!p.cid || !p.contentType.toLowerCase().startsWith("image/") || p.contentType.toLowerCase().includes("svg")) continue;
+    if (p.content.length > MAX_INLINE_IMAGE_BYTES || p.content.length > budget) continue;
+    const cid = p.cid.replace(/^<|>$/g, "");
+    const re = new RegExp(`cid:${cid.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "gi");
+    if (!re.test(out)) continue;
+    budget -= p.content.length;
+    out = out.replace(re, `data:${p.contentType.toLowerCase()};base64,${p.content.toString("base64")}`);
+  }
+  return out;
+}
 
 function flagsOf(flags: Set<string>) {
   return { seen: flags.has("\\Seen"), flagged: flags.has("\\Flagged") };

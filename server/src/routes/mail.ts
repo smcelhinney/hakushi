@@ -1,3 +1,4 @@
+import type { AttachmentInfo } from "../mail/mime.js";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { DB } from "../db.js";
@@ -101,6 +102,15 @@ function pageClause(before: string | undefined): { sql: string; args: unknown[] 
 function withCursor(items: ReturnType<typeof toItem>[], limit: number) {
   const last = items.at(-1);
   return { items, next: items.length === limit && last ? `${last.date}|${last.id}` : null };
+}
+
+function attachmentsOf(json: string | null): AttachmentInfo[] {
+  if (!json) return [];
+  try {
+    return JSON.parse(json) as AttachmentInfo[];
+  } catch {
+    return [];
+  }
 }
 
 export function mailRoutes(deps: { db: DB; store: MailStore; sync: SyncControl }) {
@@ -210,7 +220,13 @@ export function mailRoutes(deps: { db: DB; store: MailStore; sync: SyncControl }
     const id = Number(c.req.param("id"));
     const loc = store.messageLocation(id);
     if (!loc) return c.json({ error: "not found" }, 404);
+    // Fetch the body on first open; also once for messages cached before attachments were recorded.
+    const known = db.prepare("SELECT attachments_json FROM messages WHERE id = ?").get(id) as { attachments_json: string | null };
     if (!loc.body_fetched) await syncFor(loc.account_id).fetchBody(id);
+    else if (known.attachments_json === null) {
+      // Best effort: if the account is offline, show the cached body without an attachment list.
+      await Promise.resolve().then(() => syncFor(loc.account_id).fetchBody(id)).catch(() => {});
+    }
     const row = db.prepare(`${LIST_SELECT} WHERE m.id = ?`).get(id) as ListRow;
     // Messages cached before we recorded List-Unsubscribe-Post: look it up once ("" = sender has no one-click).
     const unsubRow = db.prepare("SELECT list_unsubscribe, list_unsubscribe_post FROM messages WHERE id = ?").get(id) as { list_unsubscribe: string | null; list_unsubscribe_post: string | null };
@@ -218,7 +234,8 @@ export function mailRoutes(deps: { db: DB; store: MailStore; sync: SyncControl }
       const v = await sync.get(loc.account_id)?.fetchHeader(id, "list-unsubscribe-post").catch(() => null);
       if (v !== null && v !== undefined) db.prepare("UPDATE messages SET list_unsubscribe_post = ? WHERE id = ?").run(v, id);
     }
-    const body = db.prepare("SELECT body_text, body_html, message_id, list_unsubscribe, list_unsubscribe_post FROM messages WHERE id = ?").get(id) as {
+    const body = db.prepare("SELECT body_text, body_html, message_id, list_unsubscribe, list_unsubscribe_post, attachments_json FROM messages WHERE id = ?").get(id) as {
+      attachments_json: string | null;
       body_text: string | null;
       body_html: string | null;
       message_id: string | null;
@@ -235,6 +252,43 @@ export function mailRoutes(deps: { db: DB; store: MailStore; sync: SyncControl }
       imagesAllowed: images.allows(row.from_addr),
       unsubscribe: parseUnsubscribe(body.list_unsubscribe, body.list_unsubscribe_post),
       unsubscribed: unsubState(row.from_addr),
+      // Real attachments only; embedded images are already inside bodyHtml.
+      attachments: attachmentsOf(body.attachments_json).filter((a) => !a.inline).map(({ part, filename, mime, size }) => ({ part, filename, mime, size })),
+    });
+  });
+
+  /**
+   * Download an attachment. ?inline=1 shows images and PDFs in the browser (sandboxed); everything else always downloads,
+   * so an HTML or SVG attachment can never run in the app's origin.
+   */
+  app.get("/messages/:id{[0-9]+}/attachments/:part{[0-9.]+}", async (c) => {
+    const id = Number(c.req.param("id"));
+    const part = c.req.param("part");
+    if (!/^[0-9]+(\.[0-9]+)*$/.test(part)) return c.json({ error: "bad part" }, 400);
+    const loc = store.messageLocation(id);
+    if (!loc) return c.json({ error: "not found" }, 404);
+    const row = db.prepare("SELECT attachments_json FROM messages WHERE id = ?").get(id) as { attachments_json: string | null };
+    const att = attachmentsOf(row.attachments_json).find((a) => a.part === part);
+    if (!att) return c.json({ error: "attachment not found" }, 404);
+    let file: { content: Buffer; contentType: string | null };
+    try {
+      file = await syncFor(loc.account_id).downloadPart(id, part);
+    } catch (err) {
+      return c.json({ error: (err as Error).message }, 502);
+    }
+    const previewable = /^(image\/(png|jpeg|gif|webp|avif)|application\/pdf)$/.test(att.mime);
+    const inline = c.req.query("inline") === "1" && previewable;
+    const ascii = att.filename.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
+    return new Response(new Uint8Array(file.content), {
+      headers: {
+        "Content-Type": previewable ? att.mime : "application/octet-stream",
+        "Content-Length": String(file.content.length),
+        "Content-Disposition": `${inline ? "inline" : "attachment"}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(att.filename)}`,
+        "X-Content-Type-Options": "nosniff",
+        // Images render in a sandboxed document; Chrome won't show a PDF under a sandbox CSP, and a PDF can't run page script anyway.
+        ...(att.mime === "application/pdf" ? {} : { "Content-Security-Policy": "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox" }),
+        "Cache-Control": "private, max-age=3600",
+      },
     });
   });
 

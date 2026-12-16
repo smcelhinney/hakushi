@@ -232,6 +232,10 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX local_drafts_remote ON local_drafts (remote_message_id);
   `,
+  // 12: attachment list per message (from BODYSTRUCTURE), recorded when the body is fetched. NULL = not looked at yet.
+  `
+  ALTER TABLE messages ADD COLUMN attachments_json TEXT;
+  `,
 ];
 
 export function migrate(db: DB): void {

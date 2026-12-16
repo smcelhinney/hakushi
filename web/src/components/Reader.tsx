@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
-import { api, ApiError, type MessageDetail, type Triage, type Unsubscribed } from "../api";
+import { api, ApiError, attachmentUrl, type Attachment, type MessageDetail, type Triage, type Unsubscribed } from "../api";
 import { colourFor, fullDate, initials, splitAccountName, accountColour } from "../lib/format";
 import { renderEmail } from "../lib/sanitize";
-import { IconArchive, IconBack, IconForward, IconImage, IconMail, IconReply, IconReplyAll, IconSparkle, LogoMark } from "./Icons";
+import { IconArchive, IconBack, IconClip, IconDownload, IconForward, IconImage, IconMail, IconReply, IconReplyAll, IconSparkle, LogoMark } from "./Icons";
 import { LoadingEnvelope } from "./LoadingEnvelope";
 
 type Props = {
@@ -199,6 +199,7 @@ export function Reader({ message, loading, error, onBack, onArchive, onMarkUnrea
           </div>
         </div>
         <AiPanel key={message.id} message={message} />
+        <Attachments message={message} />
         {rendered && rendered.blockedImages > 0 && !allowRemote && (
           <div className="banner info">
             <IconImage size={16} />
@@ -223,6 +224,60 @@ export function Reader({ message, loading, error, onBack, onArchive, onMarkUnrea
         referrerPolicy="no-referrer"
         srcDoc={rendered?.srcdoc}
       />
+    </section>
+  );
+}
+
+const PREVIEWABLE = /^(image\/(png|jpeg|gif|webp|avif)|application\/pdf)$/;
+const fileSize = (n: number) =>
+  n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(n < 10 * 1024 * 1024 ? 1 : 0)} MB`;
+const kindOf = (a: Attachment) => {
+  if (a.mime === "application/pdf") return "PDF";
+  const ext = /\.([a-z0-9]{1,5})$/i.exec(a.filename)?.[1];
+  return (ext ?? a.mime.split("/")[1] ?? "file").toUpperCase().slice(0, 5);
+};
+
+/** The message's attachments: image thumbnails and file chips. Images and PDFs open in a new tab; everything downloads. */
+function Attachments({ message }: { message: MessageDetail }) {
+  const list = message.attachments ?? [];
+  if (!list.length) return null;
+  const total = list.reduce((n, a) => n + a.size, 0);
+  return (
+    <section className="attachments" aria-label="Attachments">
+      <div className="attachments-head muted small">
+        <IconClip size={13} /> {list.length} attachment{list.length === 1 ? "" : "s"} · {fileSize(total)}
+      </div>
+      <ul className="attachment-list">
+        {list.map((a) => {
+          const preview = PREVIEWABLE.test(a.mime);
+          const isImage = a.mime.startsWith("image/") && preview;
+          return (
+            <li key={a.part} className="attachment">
+              <a
+                className="attachment-open"
+                href={attachmentUrl(message.id, a.part, preview)}
+                target={preview ? "_blank" : undefined}
+                rel="noopener"
+                download={preview ? undefined : a.filename}
+                title={preview ? `Open ${a.filename}` : `Download ${a.filename}`}
+              >
+                {isImage ? (
+                  <img className="attachment-thumb" src={attachmentUrl(message.id, a.part, true)} alt="" loading="lazy" />
+                ) : (
+                  <span className="attachment-kind" aria-hidden="true">{kindOf(a)}</span>
+                )}
+                <span className="attachment-text">
+                  <span className="attachment-name ellipsis">{a.filename}</span>
+                  <span className="muted small">{fileSize(a.size)}</span>
+                </span>
+              </a>
+              <a className="icon-btn small attachment-dl" href={attachmentUrl(message.id, a.part)} download={a.filename} title={`Download ${a.filename}`} aria-label={`Download ${a.filename}`}>
+                <IconDownload size={16} />
+              </a>
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }

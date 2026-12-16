@@ -1,5 +1,6 @@
 // Pure helpers for turning IMAP fetch results into rows. No I/O here.
 import { convert } from "html-to-text";
+import libmime from "libmime";
 
 export type Address = { name?: string; address?: string };
 
@@ -8,10 +9,75 @@ export type BodyNode = {
   type: string;
   disposition?: string | false;
   childNodes?: BodyNode[];
+  /** Encoded size in bytes, as the server reports it. */
+  size?: number;
+  encoding?: string;
+  /** Content-ID, for images embedded in the HTML (cid:). */
+  id?: string;
+  parameters?: Record<string, string>;
+  dispositionParameters?: Record<string, string>;
 };
 
-/** Find the first inline text/plain and text/html parts (ignores attachments). */
-export function findTextParts(root: BodyNode | undefined): { text?: string; html?: string; hasAttachments: boolean } {
+export type AttachmentInfo = {
+  /** IMAP body part number, used to download just this part. */
+  part: string;
+  filename: string;
+  mime: string;
+  /** Approximate decoded size in bytes. */
+  size: number;
+  contentId: string | null;
+  /** An image embedded in the HTML body (shown in the message, not listed as an attachment). */
+  inline: boolean;
+};
+
+const EXT: Record<string, string> = {
+  "application/pdf": "pdf", "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp", "text/calendar": "ics",
+  "text/plain": "txt", "text/html": "html", "text/csv": "csv", "application/zip": "zip", "message/rfc822": "eml",
+};
+
+const decodeName = (v: string | undefined) => {
+  if (!v) return null;
+  try {
+    return libmime.decodeWords(v).trim() || null;
+  } catch {
+    return v.trim() || null;
+  }
+};
+
+/**
+ * Attachments from a message's BODYSTRUCTURE: real attachments plus images embedded in the HTML (inline: true).
+ * The text/plain and text/html body parts themselves are not attachments.
+ */
+export function listAttachments(root: BodyNode | undefined): AttachmentInfo[] {
+  if (!root) return [];
+  const body = findTextParts(root, { bodyOnly: true });
+  const out: AttachmentInfo[] = [];
+  const walk = (n: BodyNode) => {
+    const type = n.type.toLowerCase();
+    if (n.childNodes?.length && type.startsWith("multipart/")) {
+      n.childNodes.forEach(walk);
+      return;
+    }
+    const part = n.part ?? "1";
+    const name = decodeName(n.dispositionParameters?.filename) ?? decodeName(n.parameters?.name);
+    const isAttachment = n.disposition === "attachment";
+    if (!isAttachment && (part === body.text || part === body.html)) return;
+    if (!isAttachment && !name && (type === "text/plain" || type === "text/html")) return; // an alternative body
+    if (type.startsWith("multipart/")) return;
+    const contentId = n.id ? n.id.replace(/^<|>$/g, "") : null;
+    const inline = !isAttachment && type.startsWith("image/") && (!!contentId || n.disposition === "inline");
+    const raw = n.size ?? 0;
+    const size = n.encoding?.toLowerCase() === "base64" ? Math.floor((raw * 3) / 4) : raw;
+    const ext = EXT[type] ?? type.split("/")[1]?.replace(/[^a-z0-9]/g, "").slice(0, 8) ?? "bin";
+    const filename = name ?? (type === "message/rfc822" ? "Forwarded message.eml" : `attachment-${part}.${ext}`);
+    out.push({ part, filename, mime: type, size, contentId, inline });
+  };
+  walk(root);
+  return out;
+}
+
+/** Find the first inline text/plain and text/html parts (ignores attachments). hasAttachments ignores images embedded in the HTML. */
+export function findTextParts(root: BodyNode | undefined, opts: { bodyOnly?: boolean } = {}): { text?: string; html?: string; hasAttachments: boolean } {
   const out: { text?: string; html?: string; hasAttachments: boolean } = { hasAttachments: false };
   const walk = (n: BodyNode) => {
     const type = n.type.toLowerCase();
@@ -30,6 +96,7 @@ export function findTextParts(root: BodyNode | undefined): { text?: string; html
     else if (!type.startsWith("text/") && !type.startsWith("multipart/")) out.hasAttachments = true;
   };
   if (root) walk(root);
+  if (!opts.bodyOnly && out.hasAttachments) out.hasAttachments = listAttachments(root).some((a) => !a.inline);
   return out;
 }
 

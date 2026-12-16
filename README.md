@@ -32,7 +32,7 @@ and search your mail and calendar and write drafts. It can never send mail.
 <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/calendar-week-dark.png"><img src="docs/screenshots/calendar-week.png" alt="Calendar week view"></picture><br><sub><b>Calendar</b>: CalDAV (Nextcloud, Radicale, …) in day, week and month views.</sub></td>
 </tr>
 <tr>
-<td><img src="docs/screenshots/calendar-month.png" alt="Calendar month view"><br><sub>Month view.</sub></td>
+<td><img src="docs/screenshots/inbox-attachments.png" alt="A message with two image attachments"><br><sub><b>Attachments</b>: thumbnails, previews and downloads.</sub></td>
 <td><img src="docs/screenshots/calendar-new-event.png" alt="New event editor"><br><sub>Create, edit and delete events, recurring ones included.</sub></td>
 </tr>
 </table>
@@ -62,6 +62,7 @@ and search your mail and calendar and write drafts. It can never send mail.
 - **Unified inbox** across IMAP accounts (Gmail with an app password, or any IMAP provider), with live updates via IDLE.
 - **Folders and search**: search the local cache or the mail servers. Plus read/unread, archive, drag-and-drop to folders,
   and multi-select (Shift/Cmd-click) with batch archive and move.
+- **Attachments**: image thumbnails, PDF and image previews, one-click downloads; images embedded in HTML mail just show.
 - **Compose, reply, reply-all, forward** over SMTP, with a 5-second undo. Drafts are local-first and mirrored to each account's Drafts folder.
 - **AI triage** (optional, bring your own keys): [TypeSafe Jev](https://typesafe.ai) decides spam, category and needs-reply;
   Claude writes one-line summaries and a daily brief.

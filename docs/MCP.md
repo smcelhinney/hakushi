@@ -12,7 +12,7 @@ the account's Drafts folder for you to review and send yourself.
 | `list_accounts` | accounts and unread counts |
 | `list_unread` | unified unread mail, filter by account / category |
 | `search_mail` | searches the mail servers themselves (Gmail search syntax on Gmail) |
-| `get_message`, `get_thread` | headers, AI result and plain-text body (never raw HTML) |
+| `get_message`, `get_thread` | headers, AI result, attachment names and sizes, and the plain-text body (never raw HTML) |
 | `inbox_overview` | unread mail grouped by AI category |
 | `list_events` | calendar events in a date range |
 | `create_draft` | saves a draft (new or a reply); nothing is sent |

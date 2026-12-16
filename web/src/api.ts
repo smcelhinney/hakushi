@@ -52,7 +52,12 @@ export type MessageDetail = MessageItem & {
   imagesAllowed: boolean;
   unsubscribe: { https: string | null; mailto: { to: string; subject: string; body: string } | null; oneClick: boolean } | null;
   unsubscribed: Unsubscribed | null;
+  attachments: Attachment[];
 };
+export type Attachment = { part: string; filename: string; mime: string; size: number };
+/** Download URL for an attachment; `preview` shows images and PDFs in the browser instead. */
+export const attachmentUrl = (messageId: number, part: string, preview = false) =>
+  `/api/messages/${messageId}/attachments/${part}${preview ? "?inline=1" : ""}`;
 export type Unsubscribed = { method: "one-click" | "web" | "email"; status: "done" | "requested"; at: string };
 export type Page = { items: MessageItem[]; next: string | null; unread?: number };
 
