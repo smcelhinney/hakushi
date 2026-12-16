@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { api, ApiError, type Account, type AccountTree, type AiSettings, type BackgroundSettings, type CalAccount, type Calendar, type McpSettings, type NewAccount } from "../api";
 import { accountColour, splitAccountName } from "../lib/format";
-import { loadAppearance, saveAppearance, type Appearance, type ThemeMode, type ThemeName } from "../lib/theme";
+import { DEFAULT_APPEARANCE, EDITABLE_TOKENS, FONTS, effectiveScheme, exportTheme, importTheme, isCustomised, lastAccentAdjusted, loadAppearance, saveAppearance, type Appearance, type FontChoice, type ThemeMode, type ThemeName } from "../lib/theme";
+import { contrast, normHex } from "../lib/color";
 import { IconClose, IconRefresh, IconTrash } from "./Icons";
 
 type Provider = "gmail" | "spacemail" | "other";
@@ -613,18 +614,60 @@ const MODES: Array<{ id: ThemeMode; label: string }> = [
   { id: "light", label: "Light" },
   { id: "dark", label: "Dark" },
 ];
+const ACCENTS: Array<{ label: string; color: string }> = [
+  { label: "Vermilion", color: "#c2412d" },
+  { label: "Indigo", color: "#4f46e5" },
+  { label: "Teal", color: "#0f766e" },
+  { label: "Forest", color: "#2f7d4f" },
+  { label: "Plum", color: "#8e3b8f" },
+  { label: "Amber", color: "#b45309" },
+  { label: "Rose", color: "#be185d" },
+  { label: "Graphite", color: "#4b5563" },
+];
+const FONT_CHOICES: Array<{ id: FontChoice; label: string; family?: string }> = [
+  { id: "theme", label: "Theme default" },
+  { id: "outfit", label: "Outfit", family: FONTS.outfit },
+  { id: "system", label: "System", family: FONTS.system },
+  { id: "atkinson", label: "Atkinson Hyperlegible", family: FONTS.atkinson },
+];
+/** Pairs that must stay readable, checked for the mode being edited. */
+const CONTRAST_CHECKS: Array<{ fg: string; bg: string; label: string; min: number }> = [
+  { fg: "text", bg: "bg-list", label: "Text on the message list", min: 4.5 },
+  { fg: "text", bg: "bg-reader", label: "Text in the reader", min: 4.5 },
+  { fg: "text-dim", bg: "bg-list", label: "Secondary text on the list", min: 4.5 },
+  { fg: "muted", bg: "bg-list", label: "Captions on the list", min: 4.5 },
+  { fg: "muted", bg: "bg-sidebar", label: "Captions in the sidebar", min: 4.5 },
+  { fg: "on-primary", bg: "primary", label: "Primary button text", min: 4.5 },
+  { fg: "accent", bg: "bg-list", label: "Accent on the list", min: 4.5 },
+  { fg: "danger", bg: "bg-list", label: "Errors on the list", min: 4.5 },
+];
+const readToken = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim();
 
-/** Theme and light/dark mode, saved in this browser. */
+/** Theme, mode, accent, density, font and custom colours, saved in this browser. */
 function AppearanceTab() {
   const [a, setA] = useState<Appearance>(loadAppearance);
+  const [, setTick] = useState(0); // re-read computed colours after a change
+  const [io, setIo] = useState<{ open: "export" | "import" | null; text: string; message: string | null }>({ open: null, text: "", message: null });
   const change = (next: Appearance) => {
     setA(next);
     saveAppearance(next);
+    setTick((t) => t + 1);
   };
+  const scheme = effectiveScheme(a);
+  const setToken = (name: string, value: string | null) => {
+    const mine = { ...a.overrides[scheme] };
+    if (value) mine[name] = value;
+    else delete mine[name];
+    change({ ...a, overrides: { ...a.overrides, [scheme]: mine } });
+  };
+  const failing = CONTRAST_CHECKS.map((c) => ({ ...c, ratio: contrast(readToken(c.fg), readToken(c.bg)) })).filter((c) => c.ratio < c.min);
+  const customCount = Object.keys(a.overrides.light).length + Object.keys(a.overrides.dark).length;
+
   return (
     <>
       <h2>Appearance</h2>
       <p className="muted">Saved in this browser.</p>
+
       <h3>Theme</h3>
       <div className="theme-choices" role="radiogroup" aria-label="Theme">
         {THEMES.map((t) => (
@@ -637,6 +680,7 @@ function AppearanceTab() {
           </button>
         ))}
       </div>
+
       <h3>Mode</h3>
       <div className="seg" role="radiogroup" aria-label="Mode">
         {MODES.map((m) => (
@@ -645,6 +689,144 @@ function AppearanceTab() {
           </button>
         ))}
       </div>
+
+      <h3 className="appearance-h">Accent</h3>
+      <p className="muted small">Unread dots, counts, links, focus rings and the calendar's now-line. Adjusted per mode so it stays readable.</p>
+      <div className="accent-choices" role="radiogroup" aria-label="Accent colour">
+        <button type="button" role="radio" aria-checked={!a.accent} className={`accent-choice theme-default ${!a.accent ? "on" : ""}`} onClick={() => change({ ...a, accent: null })} title="The theme's own accent">
+          <span className="accent-dot" style={{ background: a.name === "classic" ? "#3b82f6" : "#c2412d" }} aria-hidden="true" />
+          Theme
+        </button>
+        {ACCENTS.map((c) => (
+          <button key={c.color} type="button" role="radio" aria-checked={a.accent === c.color} aria-label={c.label} title={c.label} className={`accent-choice swatch ${a.accent === c.color ? "on" : ""}`} onClick={() => change({ ...a, accent: c.color })}>
+            <span className="accent-dot" style={{ background: c.color }} aria-hidden="true" />
+          </button>
+        ))}
+        <label className={`accent-choice custom ${a.accent && !ACCENTS.some((c) => c.color === a.accent) ? "on" : ""}`} title="Pick any colour">
+          <input type="color" value={a.accent ?? "#c2412d"} onChange={(e) => change({ ...a, accent: e.target.value.toLowerCase() })} aria-label="Custom accent colour" />
+          Custom
+        </label>
+      </div>
+      {a.accent && lastAccentAdjusted && (
+        <p className="muted small appearance-note">Adjusted slightly in this mode so links and labels stay readable (WCAG AA).</p>
+      )}
+
+      <h3 className="appearance-h">Density</h3>
+      <div className="seg" role="radiogroup" aria-label="Density">
+        {(["comfortable", "compact"] as const).map((d) => (
+          <button key={d} type="button" role="radio" aria-checked={a.density === d} className={a.density === d ? "on" : ""} onClick={() => change({ ...a, density: d })}>
+            {d === "comfortable" ? "Comfortable" : "Compact"}
+          </button>
+        ))}
+      </div>
+
+      <h3 className="appearance-h">Font</h3>
+      <div className="font-choices" role="radiogroup" aria-label="Font">
+        {FONT_CHOICES.map((f) => (
+          <button key={f.id} type="button" role="radio" aria-checked={a.font === f.id} className={`font-choice ${a.font === f.id ? "on" : ""}`} onClick={() => change({ ...a, font: f.id })} style={f.family ? { fontFamily: f.family } : undefined}>
+            <span className="font-sample" aria-hidden="true">Aa</span>
+            <span>{f.label}</span>
+          </button>
+        ))}
+      </div>
+
+      <details className="custom-colours" open={customCount > 0}>
+        <summary>
+          <h3>Custom colours</h3>
+          <span className="muted small">{customCount ? `${customCount} changed` : "Optional"}</span>
+        </summary>
+        <p className="muted small">
+          Editing the <strong>{scheme === "dark" ? "dark" : "light"}</strong> colours (the mode you're seeing). Switch Mode above to edit the other.
+        </p>
+        {EDITABLE_TOKENS.map((g) => (
+          <div key={g.group} className="token-group">
+            <div className="token-group-title muted small">{g.group}</div>
+            {g.tokens.map((t) => {
+              const custom = a.overrides[scheme][t.name];
+              const value = normHex(custom ?? readToken(t.name)) ?? "#000000";
+              return (
+                <div key={t.name} className={`token-row ${custom ? "changed" : ""}`}>
+                  <input type="color" id={`tok-${t.name}`} value={value} onChange={(e) => setToken(t.name, e.target.value.toLowerCase())} />
+                  <label htmlFor={`tok-${t.name}`} className="grow">
+                    {t.label} <code className="muted">--{t.name}</code>
+                  </label>
+                  {custom && (
+                    <button type="button" className="link small" onClick={() => setToken(t.name, null)}>
+                      Reset
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ))}
+        {failing.length > 0 && (
+          <div className="banner warn-banner" role="status">
+            <div>
+              <strong>Hard to read in this mode:</strong>
+              <ul>
+                {failing.map((f) => (
+                  <li key={f.label}>
+                    {f.label}: {f.ratio.toFixed(1)}:1 (aim for {f.min}:1)
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        )}
+        <div className="btn-row">
+          <button type="button" className="btn small" onClick={() => setIo({ open: io.open === "export" ? null : "export", text: exportTheme(a), message: null })}>
+            Export
+          </button>
+          <button type="button" className="btn small" onClick={() => setIo({ open: io.open === "import" ? null : "import", text: "", message: null })}>
+            Import
+          </button>
+          {customCount > 0 && (
+            <button type="button" className="btn small ghost" onClick={() => change({ ...a, overrides: { light: {}, dark: {} } })}>
+              Clear custom colours
+            </button>
+          )}
+        </div>
+        {io.open === "export" && (
+          <div className="theme-io">
+            <textarea readOnly value={io.text} rows={8} aria-label="Theme JSON" onFocus={(e) => e.currentTarget.select()} />
+            <button type="button" className="btn small" onClick={() => navigator.clipboard?.writeText(io.text).then(() => setIo({ ...io, message: "Copied." }), () => setIo({ ...io, message: "Select the text and copy it." }))}>
+              Copy
+            </button>
+            {io.message && <span className="muted small">{io.message}</span>}
+          </div>
+        )}
+        {io.open === "import" && (
+          <div className="theme-io">
+            <textarea value={io.text} rows={8} placeholder="Paste an exported theme, or a design system's tokens.json" aria-label="Theme JSON to import" onChange={(e) => setIo({ ...io, text: e.target.value, message: null })} />
+            <button
+              type="button"
+              className="btn small primary"
+              disabled={!io.text.trim()}
+              onClick={() => {
+                const r = importTheme(io.text, a);
+                if ("error" in r) setIo({ ...io, message: r.error });
+                else {
+                  change(r.appearance);
+                  setIo({ open: null, text: "", message: null });
+                }
+              }}
+            >
+              Apply
+            </button>
+            {io.message && <span className="form-error small">{io.message}</span>}
+          </div>
+        )}
+      </details>
+
+      {(isCustomised(a) || a.name !== "hakushi") && (
+        <div className="appearance-reset">
+          <button type="button" className="btn small ghost" onClick={() => change({ ...DEFAULT_APPEARANCE, mode: a.mode })}>
+            Reset to Hakushi
+          </button>
+          <span className="muted small">Hakushi theme, its own accent, comfortable density, Outfit, no custom colours.</span>
+        </div>
+      )}
     </>
   );
 }

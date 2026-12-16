@@ -7,11 +7,17 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <title>Hakushi</title>
     <script>
-      // Apply the saved appearance before first paint (same logic as src/lib/theme.ts).
+      // Apply the saved appearance before first paint (same logic as src/lib/theme.ts): theme, mode, density and
+      // the custom colours/font resolved for this light/dark mode on the last visit.
       try {
+        var root = document.documentElement;
         var a = JSON.parse(localStorage.getItem("ui.appearance") || "null") || {};
-        if (a.name === "classic") document.documentElement.dataset.themeName = "classic";
-        if (a.mode === "light" || a.mode === "dark") document.documentElement.dataset.mode = a.mode;
+        if (a.name === "classic") root.dataset.themeName = "classic";
+        if (a.mode === "light" || a.mode === "dark") root.dataset.mode = a.mode;
+        if (a.density === "compact") root.dataset.density = "compact";
+        var scheme = a.mode === "light" || a.mode === "dark" ? a.mode : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        var vars = (JSON.parse(localStorage.getItem("ui.appearance.resolved") || "null") || {})[scheme] || {};
+        for (var k in vars) if (/^[a-z-]+$/.test(k)) root.style.setProperty("--" + k, String(vars[k]));
       } catch (e) {}
     </script>
   </head>
