@@ -1,0 +1,32 @@
+// Drafts UI flow: compose → close (auto-save) → Drafts item appears → reopen → delete → item disappears.
+import { chromium } from "/shot/node_modules/playwright/index.mjs";
+const BASE = process.env.BASE;
+const browser = await chromium.launch();
+const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "dark" })).newPage();
+const errors = []; page.on("pageerror", (e) => errors.push(e.message));
+page.on("dialog", (d) => d.accept());
+await page.goto(BASE + "/#/inbox");
+await page.fill('input[type="password"]', process.env.OWNER_TOKEN); await page.click("button.primary");
+await page.waitForSelector(".list-pane");
+await page.waitForTimeout(2500); // let the account finish its first sync
+console.log("1. Drafts item before:", await page.locator('.sidebar .nav-item:has-text("Drafts")').first().isVisible().catch(() => false) && (await page.locator('.sidebar > .nav-item:has-text("Drafts")').count()));
+await page.click('button[aria-label="New message"]');
+await page.fill(".cmp-field input >> nth=0", "Acme Energy <help@example.com>");
+await page.fill('.cmp-field:has(.cmp-label:text("Subject")) input', "Account termination");
+await page.fill(".cmp-body", "Please close my account effective 20 October.");
+await page.click('button[aria-label="Close (saves to Drafts)"]');
+await page.waitForSelector('.toast:has-text("Saved to Drafts")', { timeout: 15000 });
+await page.waitForSelector('.sidebar > .nav-item:has-text("Drafts")', { timeout: 15000 });
+console.log("2. after closing: toast shown, sidebar shows", (await page.locator('.sidebar > .nav-item:has-text("Drafts")').textContent())?.trim());
+await page.click('.sidebar > .nav-item:has-text("Drafts")');
+await page.waitForSelector('.row:has-text("Account termination")');
+await page.screenshot({ path: "/out/drafts-view.png" });
+await page.click('.row:has-text("Account termination")');
+await page.waitForSelector(".composer");
+console.log("3. reopened: title =", await page.locator(".cmp-head strong").textContent(), "| to =", await page.locator(".cmp-field input >> nth=0").inputValue(), "| body =", (await page.locator(".cmp-body").inputValue()).slice(0, 30));
+await page.screenshot({ path: "/out/draft-open.png" });
+await page.click('button:has-text("Delete draft")');
+await page.waitForSelector('.toast:has-text("Draft deleted")', { timeout: 15000 });
+await page.waitForFunction(() => ![...document.querySelectorAll(".sidebar > .nav-item")].some((e) => e.textContent.includes("Drafts")), null, { timeout: 15000 });
+console.log("4. deleted: Drafts item hidden again | errors:", errors.length ? errors : "none");
+await browser.close();

@@ -1,0 +1,27 @@
+services:
+  server:
+    build:
+      context: .
+      dockerfile: Containerfile
+    image: localhost/unified-inbox-server:latest
+    container_name: unified-inbox
+    env_file: .env
+    # Rootless Podman: run as the host user so ./data stays owned by you.
+    userns_mode: keep-id
+    volumes:
+      - ./data:/data:Z
+    # LAN: http://<server-ip>:8787. The UI and API need the owner token.
+    # To publish through a Cloudflare tunnel, copy compose.override.example.yaml to compose.override.yaml.
+    ports:
+      - "8787:8787"
+    networks:
+      default: {}
+    # "always" (not unless-stopped): podman-restart.service only restarts restart-policy=always on boot.
+    restart: always
+
+networks:
+  default: {}
+
+# podman-compose puts services in a pod by default, which conflicts with keep-id.
+x-podman:
+  in_pod: false

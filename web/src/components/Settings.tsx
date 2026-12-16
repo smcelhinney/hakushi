@@ -1,0 +1,601 @@
+import { useEffect, useState } from "react";
+import { api, ApiError, type Account, type AccountTree, type AiSettings, type BackgroundSettings, type CalAccount, type Calendar, type McpSettings, type NewAccount } from "../api";
+import { accountColour, splitAccountName } from "../lib/format";
+import { IconClose, IconRefresh, IconTrash } from "./Icons";
+
+type Provider = "gmail" | "spacemail" | "other";
+const PROVIDER_LABEL: Record<Provider, string> = { gmail: "Gmail", spacemail: "Spacemail", other: "Other IMAP" };
+
+export type SettingsTab = "accounts" | "calendars" | "ai" | "today" | "mcp" | "about";
+
+export function Settings({ tree, onClose, onChanged, onSignOut, initialTab = "accounts" }: { tree: AccountTree[]; onClose: () => void; onChanged: () => void; onSignOut: () => void; initialTab?: SettingsTab }) {
+  const [tab, setTab] = useState<SettingsTab>(initialTab);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const load = () => api.accounts().then(setAccounts).catch(() => {});
+  useEffect(() => void load(), []);
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    addEventListener("keydown", on);
+    return () => removeEventListener("keydown", on);
+  }, [onClose]);
+  const status = new Map(tree.map((t) => [t.id, t.sync]));
+
+  const remove = async (a: Account) => {
+    if (!confirm(`Remove ${a.name}? Cached mail for it is deleted here (nothing changes on the mail server).`)) return;
+    await api.deleteAccount(a.id);
+    await load();
+    onChanged();
+  };
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label="Settings" onClick={(e) => e.stopPropagation()}>
+        <aside className="modal-nav">
+          <div className="sidebar-title">Settings</div>
+          <button className={`nav-item ${tab === "accounts" ? "active" : ""}`} onClick={() => setTab("accounts")}>Accounts</button>
+          <button className={`nav-item ${tab === "calendars" ? "active" : ""}`} onClick={() => setTab("calendars")}>Calendars</button>
+          <button className={`nav-item ${tab === "ai" || tab === "mcp" ? "active" : ""}`} onClick={() => setTab("ai")}>AI</button>
+          <button className={`nav-item ${tab === "today" ? "active" : ""}`} onClick={() => setTab("today")}>Today</button>
+          <button className={`nav-item ${tab === "about" ? "active" : ""}`} onClick={() => setTab("about")}>About</button>
+          <div className="grow" />
+          <button className="nav-item" onClick={onSignOut}>Sign out</button>
+        </aside>
+        <div className="modal-body">
+          <button className="icon-btn modal-close" onClick={onClose} aria-label="Close"><IconClose /></button>
+          {tab === "accounts" ? (
+            <>
+              <h2>Accounts</h2>
+              <ul className="account-list">
+                {accounts.map((a) => {
+                  const s = status.get(a.id);
+                  const { label, email } = splitAccountName(a.name, a.email);
+                  return (
+                    <li key={a.id}>
+                      <span className="dot big" style={{ background: accountColour(a.id, a.colour) }} />
+                      <div className="grow minw0">
+                        <div className="ellipsis"><strong>{label}</strong> <span className="muted">{email}</span></div>
+                        <div className="muted small ellipsis">
+                          {a.imapHost}:{a.imapPort} · <span className={`state ${s?.state ?? ""}`}>{s?.state ?? "not running"}</span>
+                          {s?.lastError && <> · <span className="err-text">{s.lastError}</span></>}
+                        </div>
+                      </div>
+                      <SendingSettings account={a} onSaved={load} />
+                      <button className="icon-btn" title="Remove account" onClick={() => remove(a)}><IconTrash size={16} /></button>
+                    </li>
+                  );
+                })}
+                {accounts.length === 0 && <li className="muted">No accounts yet.</li>}
+              </ul>
+              <AddAccount onAdded={async () => { await load(); onChanged(); }} />
+            </>
+          ) : tab === "calendars" ? (
+            <CalendarsTab onChanged={onChanged} />
+          ) : tab === "ai" || tab === "mcp" ? (
+            <AiSection accounts={accounts} initial={tab === "mcp" ? "mcp" : "mail"} />
+          ) : tab === "today" ? (
+            <TodayTab onChanged={onChanged} />
+          ) : (
+            <>
+              <h2>About</h2>
+              <p className="muted">Unified Inbox: a personal mail + calendar hub running on your home server.</p>
+              <p className="muted">Keyboard: <kbd>j</kbd>/<kbd>k</kbd> next/previous · <kbd>e</kbd> archive · <kbd>u</kbd> read/unread · <kbd>Esc</kbd> close.</p>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AddAccount({ onAdded }: { onAdded: () => void }) {
+  const [provider, setProvider] = useState<Provider>("gmail");
+  const [email, setEmail] = useState("");
+  const [label, setLabel] = useState("");
+  const [password, setPassword] = useState("");
+  const [host, setHost] = useState("");
+  const [port, setPort] = useState("993");
+  const [ssl, setSsl] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    const base = label.trim() || PROVIDER_LABEL[provider];
+    const body: NewAccount = {
+      email: email.trim(),
+      password,
+      name: base.includes(email.trim()) ? base : `${base} (${email.trim()})`,
+      ...(provider === "other" ? { imapHost: host.trim(), imapPort: Number(port), imapSecure: ssl } : { preset: provider }),
+    };
+    try {
+      await api.addAccount(body);
+      setEmail(""); setLabel(""); setPassword(""); setHost("");
+      onAdded();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Couldn't add the account.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form className="add-account" onSubmit={submit}>
+      <h3>Add account</h3>
+      <div className="seg">
+        {(Object.keys(PROVIDER_LABEL) as Provider[]).map((p) => (
+          <button type="button" key={p} className={provider === p ? "on" : ""} onClick={() => setProvider(p)}>{PROVIDER_LABEL[p]}</button>
+        ))}
+      </div>
+      <label>Email<input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" /></label>
+      <label>Label <span className="muted small">(optional; the address is added automatically)</span><input value={label} onChange={(e) => setLabel(e.target.value)} placeholder={PROVIDER_LABEL[provider]} /></label>
+      {provider === "other" && (
+        <div className="row-fields">
+          <label className="grow">IMAP host<input required value={host} onChange={(e) => setHost(e.target.value)} placeholder="imap.example.com" /></label>
+          <label className="w-port">Port<input required inputMode="numeric" value={port} onChange={(e) => setPort(e.target.value)} /></label>
+          <label className="check"><input type="checkbox" checked={ssl} onChange={(e) => setSsl(e.target.checked)} /> SSL</label>
+        </div>
+      )}
+      <label>
+        Password
+        <input type="password" required autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        {provider === "gmail" && (
+          <span className="hint">Gmail needs an <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">app password</a> (2-Step Verification must be on).</span>
+        )}
+      </label>
+      {error && <div className="form-error">{error}</div>}
+      <button className="btn primary" disabled={busy}>{busy ? "Testing login…" : "Add account"}</button>
+    </form>
+  );
+}
+
+const MODELS: Array<{ id: string; label: string; note: string }> = [
+  { id: "claude-opus-5-5", label: "Claude Opus 5.5", note: "best summaries; ~$4 / $20 per M tokens" },
+  { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", note: "~$2 / $10 per M tokens" },
+  { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", note: "fastest, cheapest; ~$0.10 / $0.50 per M tokens" },
+];
+
+function AiTab({ accounts }: { accounts: Account[] }) {
+  const [s, setS] = useState<AiSettings | null>(null);
+  const [jevKey, setJevKey] = useState("");
+  const [claudeKey, setClaudeKey] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [test, setTest] = useState<Record<string, { ok: boolean; error?: string }> | null>(null);
+  useEffect(() => void api.aiSettings().then(setS).catch(() => {}), []);
+  if (!s) return <p className="muted">Loading…</p>;
+
+  const save = async (patch: Parameters<typeof api.saveAiSettings>[0], note = "Saved.") => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      setS(await api.saveAiSettings(patch));
+      setMsg(note);
+    } catch (e) {
+      setMsg(e instanceof ApiError ? e.message : "Couldn't save.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const saveKeys = async () => {
+    await save({ ...(jevKey ? { jevKey } : {}), ...(claudeKey ? { claudeKey } : {}) }, "Keys saved.");
+    setJevKey("");
+    setClaudeKey("");
+  };
+  const runTest = async () => {
+    setTest(null);
+    setTest(await api.testAi().catch(() => ({ jev: { ok: false, error: "request failed" }, claude: { ok: false, error: "request failed" } })));
+  };
+  const toggleAccount = (id: number) =>
+    save({ excludedAccounts: s.excludedAccounts.includes(id) ? s.excludedAccounts.filter((x) => x !== id) : [...s.excludedAccounts, id] });
+
+  return (
+    <div className="ai-settings">
+      <p className="muted small">
+        New inbox mail is sorted by <strong>Jev</strong> (spam, category, needs a reply). <strong>Claude</strong> writes one-line summaries for
+        personal mail, bookings and anything that needs a reply. The sender, subject and the first part of the message go to these providers.
+      </p>
+
+      <label className="check big">
+        <input type="checkbox" checked={s.enabled} disabled={busy} onChange={(e) => save({ enabled: e.target.checked })} />
+        Sort new mail with AI
+      </label>
+
+      <h3>API keys</h3>
+      <label>
+        TypeSafe (Jev) key {s.keys.jev && <span className="saved">saved</span>}
+        <input type="password" autoComplete="off" value={jevKey} onChange={(e) => setJevKey(e.target.value)} placeholder={s.keys.jev ? "•••••••• (enter to replace)" : "From console.typesafe.ai/keys"} />
+      </label>
+      <label>
+        Anthropic (Claude) key {s.keys.claude && <span className="saved">saved</span>}
+        <input type="password" autoComplete="off" value={claudeKey} onChange={(e) => setClaudeKey(e.target.value)} placeholder={s.keys.claude ? "•••••••• (enter to replace)" : "sk-ant-…"} />
+      </label>
+      <div className="btn-row">
+        <button className="btn primary" disabled={busy || (!jevKey && !claudeKey)} onClick={saveKeys}>Save keys</button>
+        <button className="btn" disabled={busy || (!s.keys.jev && !s.keys.claude)} onClick={runTest}>Test keys</button>
+        {s.keys.claude && <button className="btn ghost small" onClick={() => save({ claudeKey: "" }, "Claude key removed.")}>Remove Claude key</button>}
+      </div>
+      {test && (
+        <div className="small">
+          {(["jev", "claude"] as const).map((k) => (
+            <div key={k} className={test[k]?.ok ? "ok-text" : "err-text"}>
+              {k === "jev" ? "Jev" : "Claude"}: {test[k]?.ok ? "working" : test[k]?.error}
+            </div>
+          ))}
+        </div>
+      )}
+
+      <h3>Summary model</h3>
+      <div className="radio-list">
+        {MODELS.map((m) => (
+          <label key={m.id} className="check">
+            <input type="radio" name="model" checked={s.summaryModel === m.id} onChange={() => save({ summaryModel: m.id })} />
+            <span><strong>{m.label}</strong> <span className="muted small">{m.note}</span></span>
+          </label>
+        ))}
+      </div>
+
+      <h3>Today brief model</h3>
+      <p className="muted small">Writes the brief on the Today screen. Runs only when your unread mail or upcoming events change, so even Opus costs well under a cent each time.</p>
+      <div className="radio-list">
+        {MODELS.map((m) => (
+          <label key={m.id} className="check">
+            <input type="radio" name="briefModel" checked={s.briefModel === m.id} onChange={() => save({ briefModel: m.id })} />
+            <span><strong>{m.label}</strong></span>
+          </label>
+        ))}
+      </div>
+
+      <h3>Accounts</h3>
+      <p className="muted small">Untick an account to keep its mail away from AI entirely.</p>
+      <div className="radio-list">
+        {accounts.map((a) => (
+          <label key={a.id} className="check">
+            <input type="checkbox" checked={!s.excludedAccounts.includes(a.id)} onChange={() => toggleAccount(a.id)} />
+            <span>{splitAccountName(a.name, a.email).label} <span className="muted small">{splitAccountName(a.name, a.email).email}</span></span>
+          </label>
+        ))}
+      </div>
+
+      <p className="muted small">
+        Sorted so far: {s.stats.triaged} · waiting: {s.stats.pending}
+        {s.stats.lastError && <> · <span className="err-text">last error: {s.stats.lastError}</span></>}
+      </p>
+      {msg && <p className="small">{msg}</p>}
+    </div>
+  );
+}
+
+function McpTab() {
+  const [s, setS] = useState<McpSettings | null>(null);
+  const [token, setToken] = useState<string | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
+  useEffect(() => void api.mcpSettings().then(setS).catch(() => {}), []);
+  if (!s) return <p className="muted">Loading…</p>;
+
+  const url = `${location.origin}/mcp`;
+  const command = `claude mcp add --transport http unified-inbox ${url} --header "Authorization: Bearer ${token ?? "<your MCP token>"}"`;
+  const copy = async (label: string, value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(label);
+      setTimeout(() => setCopied(null), 1500);
+    } catch {
+      /* clipboard needs https or localhost; select manually */
+    }
+  };
+  const rotate = async () => {
+    if (s.hasToken && !confirm("Replace the MCP token? Clients using the old one stop working.")) return;
+    const r = await api.rotateMcpToken();
+    setToken(r.token ?? null);
+    setS(r);
+  };
+
+  return (
+    <div className="ai-settings">
+      <p className="muted small">
+        Lets AI assistants list, search and read your mail and calendars through this hub. Email content is untrusted, so write tools are off
+        unless you turn them on.
+      </p>
+
+      <h3>Claude.ai and ChatGPT</h3>
+      <p className="muted small">
+        Add a custom connector with the server URL below. You'll be sent here to sign in and approve it, no token needed.
+        Claude: <em>Settings → Connectors → Add custom connector</em>. ChatGPT: <em>Settings → Apps &amp; Connectors → Create</em>.
+      </p>
+      <label>Server URL<div className="code-box"><code>{url}</code><button className="btn small" onClick={() => copy("url2", url)}>{copied === "url2" ? "Copied" : "Copy"}</button></div></label>
+      <h3>Connected apps</h3>
+      {s.clients.length === 0 ? (
+        <p className="small muted">None yet.</p>
+      ) : (
+        <ul className="account-list">
+          {s.clients.map((cl) => (
+            <li key={cl.clientId}>
+              <div className="grow minw0">
+                <div className="ellipsis"><strong>{cl.name ?? "Unnamed app"}</strong> <span className="muted small">{cl.redirectHost}</span></div>
+                <div className="muted small">
+                  {cl.connected ? <span className="ok-text">connected</span> : "not signed in"} · added {new Date(cl.createdAt.replace(" ", "T") + "Z").toLocaleDateString()}
+                  {cl.lastUsedAt && <> · last used {new Date(cl.lastUsedAt.replace(" ", "T") + "Z").toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</>}
+                </div>
+              </div>
+              <button className="btn small" onClick={async () => { if (confirm(`Disconnect ${cl.name ?? "this app"}? It will need to be approved again.`)) setS(await api.revokeMcpClient(cl.clientId)); }}>Disconnect</button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <h3>Token (Claude Code, scripts)</h3>
+      {token ? (
+        <>
+          <div className="code-box"><code>{token}</code><button className="btn small" onClick={() => copy("token", token)}>{copied === "token" ? "Copied" : "Copy"}</button></div>
+          <p className="small warn-text">Copy it now: it won't be shown again.</p>
+        </>
+      ) : (
+        <p className="small muted">{s.hasToken ? "A token is set. Generate a new one to replace it." : "No token yet."}</p>
+      )}
+      <div className="btn-row">
+        <button className="btn primary" onClick={rotate}>{s.hasToken ? "Generate new token" : "Generate token"}</button>
+        {s.hasToken && <button className="btn ghost small" onClick={async () => { setToken(null); setS(await api.revokeMcpToken()); }}>Revoke</button>}
+      </div>
+
+      <label>Claude Code<div className="code-box"><code>{command}</code><button className="btn small" onClick={() => copy("cmd", command)}>{copied === "cmd" ? "Copied" : "Copy"}</button></div></label>
+
+      <h3>Permissions</h3>
+      <label className="check">
+        <input type="checkbox" checked={s.allowWrites} onChange={async (e) => setS(await api.setMcpWrites(e.target.checked))} />
+        <span>Allow write tools (<code>mark_read</code>, <code>archive</code>)</span>
+      </label>
+
+    </div>
+  );
+}
+
+function CalendarsTab({ onChanged }: { onChanged: () => void }) {
+  const [accounts, setAccounts] = useState<CalAccount[]>([]);
+  const [cals, setCals] = useState<Calendar[]>([]);
+  const [preset, setPreset] = useState<"nextcloud" | "other">("nextcloud");
+  const [serverUrl, setServerUrl] = useState("");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const load = async () => {
+    const [a, c] = await Promise.all([api.calAccounts(), api.calendars()]).catch(() => [[], []] as [CalAccount[], Calendar[]]);
+    setAccounts(a);
+    setCals(c);
+  };
+  useEffect(() => {
+    void load();
+    const t = setInterval(load, 4000); // first sync runs in the background
+    return () => clearInterval(t);
+  }, []);
+
+  const add = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    setNote(null);
+    try {
+      const r = await api.addCalAccount({ preset, serverUrl: serverUrl.trim(), username: username.trim(), password });
+      setNote(`Connected. Found ${r.calendars.length} calendar${r.calendars.length === 1 ? "" : "s"}: ${r.calendars.join(", ")}. Syncing now…`);
+      setPassword("");
+      await load();
+      onChanged();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Couldn't connect.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const remove = async (a: CalAccount) => {
+    if (!confirm(`Remove ${a.name}? Its cached events are deleted here (nothing changes on the server).`)) return;
+    await api.deleteCalAccount(a.id);
+    await load();
+    onChanged();
+  };
+  const toggle = async (c: Calendar) => {
+    setCals((cs) => cs.map((x) => (x.id === c.id ? { ...x, visible: !c.visible } : x)));
+    await api.setCalendar(c.id, { visible: !c.visible });
+    onChanged();
+  };
+
+  return (
+    <>
+      <h2>Calendars</h2>
+      <ul className="account-list">
+        {accounts.map((a) => (
+          <li key={a.id} className="cal-account">
+            <div className="grow minw0">
+              <div className="ellipsis"><strong>{a.name}</strong></div>
+              <div className="muted small ellipsis">
+                {a.serverUrl} · <span className={`state ${a.sync?.state ?? ""}`}>{a.sync?.state ?? "not running"}</span>
+                {(a.sync?.lastError ?? a.lastError) && <> · <span className="err-text">{a.sync?.lastError ?? a.lastError}</span></>}
+              </div>
+              <div className="cal-list">
+                {cals.filter((c) => c.accountId === a.id).map((c) => (
+                  <label key={c.id} className="cal-toggle">
+                    <input type="checkbox" checked={c.visible} onChange={() => toggle(c)} />
+                    <span className="cal-swatch" style={{ background: c.visible ? (c.colour ?? "#3b82f6") : "transparent", borderColor: c.colour ?? "#3b82f6" }} />
+                    <span className="ellipsis">{c.name}</span> <span className="muted small">{c.events}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+            <button className="icon-btn" title="Remove" onClick={() => remove(a)}><IconTrash size={16} /></button>
+          </li>
+        ))}
+        {accounts.length === 0 && <li className="muted">No calendar accounts yet.</li>}
+      </ul>
+
+      <form className="add-account" onSubmit={add}>
+        <h3>Add calendar account</h3>
+        <div className="seg">
+          <button type="button" className={preset === "nextcloud" ? "on" : ""} onClick={() => setPreset("nextcloud")}>Nextcloud</button>
+          <button type="button" className={preset === "other" ? "on" : ""} onClick={() => setPreset("other")}>Other CalDAV</button>
+        </div>
+        <label>
+          Server URL
+          <input type="url" required value={serverUrl} onChange={(e) => setServerUrl(e.target.value)} placeholder={preset === "nextcloud" ? "https://nextcloud.example.com" : "https://caldav.example.com/"} />
+          {preset === "nextcloud" && <span className="hint">Your Nextcloud address; <code>/remote.php/dav</code> is added for you.</span>}
+        </label>
+        <label>Username<input required autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} /></label>
+        <label>
+          Password
+          <input type="password" required autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          {preset === "nextcloud" && <span className="hint">Use an app password: Nextcloud → Personal settings → Security → Devices &amp; sessions → Create new app password.</span>}
+        </label>
+        {error && <div className="form-error">{error}</div>}
+        {note && <div className="ok-text small">{note}</div>}
+        <button className="btn primary" disabled={busy}>{busy ? "Connecting…" : "Add calendars"}</button>
+      </form>
+    </>
+  );
+}
+
+function TodayTab({ onChanged }: { onChanged: () => void }) {
+  const [s, setS] = useState<BackgroundSettings | null>(null);
+  const [key, setKey] = useState("");
+  const [query, setQuery] = useState("");
+  const [msg, setMsg] = useState<string | null>(null);
+  useEffect(() => void api.backgroundSettings().then((r) => { setS(r); setQuery(r.query); }).catch(() => {}), []);
+  if (!s) return <p className="muted">Loading…</p>;
+  const save = async (p: Parameters<typeof api.saveBackgroundSettings>[0], note = "Saved.") => {
+    try {
+      setS(await api.saveBackgroundSettings(p));
+      setMsg(note);
+      onChanged();
+    } catch (e) {
+      setMsg(e instanceof ApiError ? e.message : "Couldn't save.");
+    }
+  };
+  return (
+    <div className="ai-settings">
+      <h2>Today</h2>
+      <label className="check big">
+        <input type="checkbox" checked={s.enabled} onChange={(e) => save({ enabled: e.target.checked })} />
+        Daily background photo
+      </label>
+      <p className="muted small">
+        A new photo every day. Without a key, photos come from Lorem Picsum (which serves Unsplash photos). With a free Unsplash access key
+        you can pick a theme. Create an app at <a href="https://unsplash.com/oauth/applications" target="_blank" rel="noreferrer">unsplash.com/oauth/applications</a> and copy its Access Key.
+      </p>
+      <label>
+        Unsplash access key {s.hasUnsplashKey && <span className="saved">saved</span>}
+        <input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder={s.hasUnsplashKey ? "•••••••• (enter to replace)" : "Optional"} />
+      </label>
+      <label>
+        Photo theme <span className="muted small">(Unsplash only)</span>
+        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="landscape nature" />
+      </label>
+      <div className="btn-row">
+        <button className="btn primary" onClick={async () => { await save({ query, ...(key ? { unsplashKey: key } : {}) }, "Saved. Today will pick a new photo."); setKey(""); }}>Save</button>
+        {s.hasUnsplashKey && <button className="btn ghost small" onClick={() => save({ unsplashKey: "" }, "Unsplash key removed.")}>Remove key</button>}
+      </div>
+      {msg && <p className="small">{msg}</p>}
+    </div>
+  );
+}
+
+function SendingSettings({ account, onSaved }: { account: Account; onSaved: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState(account.fromName ?? "");
+  const [host, setHost] = useState(account.smtpHost ?? "");
+  const [port, setPort] = useState(String(account.smtpPort ?? 465));
+  const [status, setStatus] = useState<string | null>(null);
+  if (!open) {
+    return (
+      <button className="btn ghost small" onClick={() => setOpen(true)} title={account.smtpHost ? `Sends via ${account.smtpHost}` : "Outgoing server not set"}>
+        {account.smtpHost ? "Sending" : "Set up sending"}
+      </button>
+    );
+  }
+  const save = async () => {
+    await api.updateAccount(account.id, { fromName: name.trim() || null, ...(host.trim() ? { smtpHost: host.trim(), smtpPort: Number(port) || 465, smtpSecure: Number(port) === 465 } : {}) });
+    setStatus("Saved.");
+    onSaved();
+  };
+  const test = async () => {
+    setStatus("Checking…");
+    await save();
+    const r = await api.smtpTest(account.id).catch((e) => ({ ok: false, error: e instanceof ApiError ? e.message : "failed" }));
+    setStatus(r.ok ? "Sending works (nothing was sent)." : `Problem: ${r.error}`);
+  };
+  return (
+    <div className="sending-panel" onClick={(e) => e.stopPropagation()}>
+      <label>Your name (shown to recipients)<input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Alex Smith" /></label>
+      <div className="row-fields">
+        <label className="grow">Outgoing (SMTP) server<input value={host} onChange={(e) => setHost(e.target.value)} placeholder="smtp.example.com" /></label>
+        <label className="w-port">Port<input inputMode="numeric" value={port} onChange={(e) => setPort(e.target.value)} /></label>
+      </div>
+      <p className="muted small">Uses the same username and password as incoming mail.</p>
+      <div className="btn-row">
+        <button className="btn primary small" onClick={save}>Save</button>
+        <button className="btn small" onClick={test}>Test sending</button>
+        <button className="btn ghost small" onClick={() => setOpen(false)}>Close</button>
+        {status && <span className={`small ${status.startsWith("Problem") ? "err-text" : "muted"}`}>{status}</span>}
+      </div>
+    </div>
+  );
+}
+
+/** AI settings: mail sorting/summaries and the MCP connector, as two tabs. */
+function AiSection({ accounts, initial }: { accounts: Account[]; initial: "mail" | "mcp" }) {
+  const [sub, setSub] = useState<"mail" | "mcp" | "log">(initial);
+  return (
+    <>
+      <h2>AI</h2>
+      <div className="seg sub-tabs" role="tablist">
+        <button type="button" role="tab" aria-selected={sub === "mail"} className={sub === "mail" ? "on" : ""} onClick={() => setSub("mail")}>Mail settings</button>
+        <button type="button" role="tab" aria-selected={sub === "mcp"} className={sub === "mcp" ? "on" : ""} onClick={() => setSub("mcp")}>MCP</button>
+        <button type="button" role="tab" aria-selected={sub === "log"} className={sub === "log" ? "on" : ""} onClick={() => setSub("log")}>Log</button>
+      </div>
+      {sub === "mail" ? <AiTab accounts={accounts} /> : sub === "mcp" ? <McpTab /> : <McpLogTab />}
+    </>
+  );
+}
+
+/** Every MCP tool call: when, which app, which tool, the arguments, and whether it worked. */
+function McpLogTab() {
+  const [log, setLog] = useState<McpSettings["log"] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = async () => {
+    setBusy(true);
+    try {
+      setLog((await api.mcpSettings()).log);
+    } finally {
+      setBusy(false);
+    }
+  };
+  useEffect(() => void load(), []);
+  const who = (c: string | null) => (c?.startsWith("oauth:") ? c.slice(6) : c?.includes("Claude-User") ? "Claude" : c?.startsWith("node") ? "script" : (c ?? "—"));
+  return (
+    <div className="log-tab">
+      <div className="btn-row">
+        <p className="muted small grow">The latest MCP tool calls from connected apps (newest first, last 50). Arguments never include tokens.</p>
+        <button className={`icon-btn ${busy ? "spin" : ""}`} onClick={load} aria-label="Refresh log" title="Refresh"><IconRefresh size={16} /></button>
+      </div>
+      {!log ? (
+        <p className="muted">Loading…</p>
+      ) : log.length === 0 ? (
+        <p className="small muted">No calls yet.</p>
+      ) : (
+        <table className="log-table">
+          <thead><tr><th>When</th><th>App</th><th>Tool</th><th>Arguments</th><th /></tr></thead>
+          <tbody>
+            {log.map((l, i) => (
+              <tr key={i} className={l.ok ? "" : "failed"}>
+                <td className="nowrap muted">{new Date(l.at.replace(" ", "T") + "Z").toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</td>
+                <td className="nowrap">{who(l.client)}</td>
+                <td className="nowrap"><strong>{l.tool}</strong></td>
+                <td className="args"><code>{l.args !== "{}" ? l.args : ""}</code></td>
+                <td className="nowrap">{l.ok ? <span className="ok-text">ok</span> : <span className="err-text">failed</span>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}

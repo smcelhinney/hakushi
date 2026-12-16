@@ -1,0 +1,47 @@
+// Calendar editing flow in the browser: create, edit, recurring "only this", delete.
+import { chromium } from "/shot/node_modules/playwright/index.mjs";
+const BASE = process.env.BASE;
+const browser = await chromium.launch();
+const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "dark" })).newPage();
+const errors = []; page.on("pageerror", (e) => errors.push(e.message));
+page.on("dialog", (d) => d.accept());
+await page.goto(BASE + "/#/calendar");
+await page.fill('input[type="password"]', process.env.OWNER_TOKEN); await page.click("button.primary");
+await page.waitForSelector(".tg");
+await page.click(".new-ev");
+await page.waitForSelector(".ev-editor");
+await page.fill(".ev-title-input", "Coffee with Sam");
+await page.fill('input[placeholder="Location"]', "Kaph");
+await page.screenshot({ path: "/out/ev-new.png" });
+await page.click('button:has-text("Add event")');
+await page.waitForSelector('.ev:has-text("Coffee with Sam")', { timeout: 15000 });
+console.log("1. created: visible in week view");
+await page.click('.ev:has-text("Coffee with Sam")');
+await page.click('.ev-detail button:has-text("Edit")');
+await page.fill(".ev-title-input", "Coffee with Sam & Alex");
+await page.click('button:has-text("Save")');
+await page.waitForSelector('.ev:has-text("Coffee with Sam & Alex")', { timeout: 15000 });
+console.log("2. edited: new title shown");
+// Repeating event, then change only one occurrence.
+await page.click(".new-ev");
+await page.fill(".ev-title-input", "Gym");
+await page.selectOption(".ev-row select >> nth=-1", "daily");
+await page.click('button:has-text("Add event")');
+await page.waitForFunction(() => document.querySelectorAll('.ev').length && [...document.querySelectorAll(".ev")].filter((e) => e.textContent.includes("Gym")).length >= 3, null, { timeout: 15000 });
+const gyms = await page.locator('.ev:has-text("Gym")').count();
+await page.locator('.ev:has-text("Gym")').nth(1).click();
+await page.click('.ev-detail button:has-text("Edit")');
+await page.fill(".ev-title-input", "Gym (legs)");
+await page.click('button:has-text("Save")');
+await page.waitForSelector(".scope-choice");
+await page.screenshot({ path: "/out/ev-scope.png" });
+await page.click('.scope-choice button:has-text("Only this event")');
+await page.waitForSelector('.ev:has-text("Gym (legs)")', { timeout: 15000 });
+console.log(`3. recurring: ${gyms} Gym occurrences this week; one renamed → "Gym (legs)" count =`, await page.locator('.ev:has-text("Gym (legs)")').count(), "| other Gyms =", await page.locator('.ev:has-text("Gym")').count() - 1);
+// Delete the coffee.
+await page.click('.ev:has-text("Coffee with Sam & Alex")');
+await page.click('.ev-detail button:has-text("Edit")');
+await page.click('button:has-text("Delete")');
+await page.waitForFunction(() => ![...document.querySelectorAll(".ev")].some((e) => e.textContent.includes("Coffee")), null, { timeout: 15000 });
+console.log("4. deleted: coffee gone | errors:", errors.length ? errors : "none");
+await browser.close();

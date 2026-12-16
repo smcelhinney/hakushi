@@ -1,0 +1,12 @@
+# Optional: join the network your cloudflared container runs on, so the tunnel can reach
+# http://unified-inbox:8787. Copy to compose.override.yaml (git-ignored) and set the network name.
+services:
+  server:
+    networks:
+      tunnel:
+        aliases: [unified-inbox]
+
+networks:
+  tunnel:
+    external: true
+    name: cloudflared # the existing network shared with your cloudflared container

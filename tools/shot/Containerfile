@@ -1,0 +1,4 @@
+# Headless Chromium + Playwright for UI screenshots. Dev tool only.
+FROM docker.io/library/node:22-bookworm-slim
+WORKDIR /shot
+RUN npm init -y >/dev/null && npm install playwright@1 && npx playwright install --with-deps chromium && rm -rf /var/lib/apt/lists/*

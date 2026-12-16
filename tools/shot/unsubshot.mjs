@@ -1,0 +1,12 @@
+import { chromium } from "/shot/node_modules/playwright/index.mjs";
+const browser = await chromium.launch();
+const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: "dark" })).newPage();
+await page.goto((process.env.BASE ?? "http://127.0.0.1:8787") + "/#/inbox");
+await page.fill('input[type="password"]', process.env.OWNER_TOKEN); await page.click("button.primary");
+await page.locator(".nav-item.folder", { hasText: /^Archive/ }).first().click();
+await page.waitForSelector(".row");
+await page.locator(".row", { hasText: "Shoreline Hotel" }).first().click();
+await page.waitForSelector(".unsub", { timeout: 20000 });
+await page.screenshot({ path: "/out/unsub.png", clip: { x: 720, y: 60, width: 720, height: 120 } });
+console.log("button title:", await page.locator(".unsub").getAttribute("title"));
+await browser.close();

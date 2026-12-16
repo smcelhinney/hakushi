@@ -1,0 +1,9 @@
+node_modules/
+dist/
+data/
+.env
+
+# Local only: deployment overrides and personal notes
+compose.override.yaml
+NOTES.md
+CLAUDE.md

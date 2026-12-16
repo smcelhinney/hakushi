@@ -1,0 +1,12 @@
+import { chromium } from "/shot/node_modules/playwright/index.mjs";
+const browser = await chromium.launch();
+const page = await (await browser.newContext({ viewport: { width: 1440, height: 600 }, deviceScaleFactor: 2, colorScheme: "dark" })).newPage();
+await page.goto((process.env.BASE ?? "http://127.0.0.1:8787") + "/#/calendar");
+await page.fill('input[type="password"]', process.env.OWNER_TOKEN); await page.click("button.primary");
+await page.waitForSelector(".tg-dayname.today");
+await page.waitForTimeout(400);
+const m = await page.evaluate(() => { const d = document.querySelector(".tg-dayname.today"); const [a, b] = d.querySelectorAll("span"); const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect(); return `label centre ${(ra.top + ra.height / 2).toFixed(1)} vs number centre ${(rb.top + rb.height / 2).toFixed(1)}`; });
+console.log(m);
+const box = await page.locator(".tg-head").boundingBox();
+await page.screenshot({ path: "/out/dayname.png", clip: { x: box.x, y: box.y, width: Math.min(box.width, 900), height: box.height + 40 } });
+await browser.close();
