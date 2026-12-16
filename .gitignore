@@ -12,5 +12,6 @@ tools/demo/.radicale/
 
 # Cloudflare deploy credentials (scripts/save-cf-token.sh)
 .cloudflare.env
-site/.wrangler/
-site/node_modules/
+
+# The marketing site lives in its own (private) repo, cloned here as site/
+site/

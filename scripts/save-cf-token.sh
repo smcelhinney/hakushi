@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Save a Cloudflare API token + account ID for deploying the website (site/).
+# Save a Cloudflare API token + account ID for deploying the website (the separate hakushi-site repo, cloned at site/).
 # Written to .cloudflare.env: git-ignored and readable only by you. The token is never echoed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
