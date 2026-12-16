@@ -7,3 +7,5 @@ data/
 compose.override.yaml
 NOTES.md
 CLAUDE.md
+tools/demo/.data/
+tools/demo/.radicale/
