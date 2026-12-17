@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, ApiError, type Account, type AccountTree, type AiSettings, type BackgroundSettings, type CalAccount, type Calendar, type McpSettings, type NewAccount } from "../api";
+import { api, ApiError, type BlockAction, type BlockEntry, type BlockKind, type Account, type AccountTree, type AiSettings, type BackgroundSettings, type CalAccount, type Calendar, type McpSettings, type NewAccount } from "../api";
 import { accountColour, splitAccountName } from "../lib/format";
 import { DEFAULT_APPEARANCE, EDITABLE_TOKENS, FONTS, effectiveScheme, exportTheme, importTheme, isCustomised, lastAccentAdjusted, loadAppearance, saveAppearance, type Appearance, type FontChoice, type ThemeMode, type ThemeName } from "../lib/theme";
 import { contrast, normHex } from "../lib/color";
@@ -8,7 +8,7 @@ import { IconClose, IconRefresh, IconTrash } from "./Icons";
 type Provider = "gmail" | "spacemail" | "other";
 const PROVIDER_LABEL: Record<Provider, string> = { gmail: "Gmail", spacemail: "Spacemail", other: "Other IMAP" };
 
-export type SettingsTab = "accounts" | "calendars" | "ai" | "today" | "appearance" | "mcp" | "about";
+export type SettingsTab = "accounts" | "calendars" | "ai" | "today" | "appearance" | "blocked" | "mcp" | "about";
 
 export function Settings({ tree, onClose, onChanged, onSignOut, initialTab = "accounts" }: { tree: AccountTree[]; onClose: () => void; onChanged: () => void; onSignOut: () => void; initialTab?: SettingsTab }) {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
@@ -39,6 +39,7 @@ export function Settings({ tree, onClose, onChanged, onSignOut, initialTab = "ac
           <button className={`nav-item ${tab === "ai" || tab === "mcp" ? "active" : ""}`} onClick={() => setTab("ai")}>AI</button>
           <button className={`nav-item ${tab === "today" ? "active" : ""}`} onClick={() => setTab("today")}>Today</button>
           <button className={`nav-item ${tab === "appearance" ? "active" : ""}`} onClick={() => setTab("appearance")}>Appearance</button>
+          <button className={`nav-item ${tab === "blocked" ? "active" : ""}`} onClick={() => setTab("blocked")}>Blocked senders</button>
           <button className={`nav-item ${tab === "about" ? "active" : ""}`} onClick={() => setTab("about")}>About</button>
           <div className="grow" />
           <button className="nav-item" onClick={onSignOut}>Sign out</button>
@@ -79,6 +80,8 @@ export function Settings({ tree, onClose, onChanged, onSignOut, initialTab = "ac
             <TodayTab onChanged={onChanged} />
           ) : tab === "appearance" ? (
             <AppearanceTab />
+          ) : tab === "blocked" ? (
+            <BlockedTab onChanged={onChanged} />
           ) : (
             <>
               <h2>About</h2>
@@ -827,6 +830,91 @@ function AppearanceTab() {
           <span className="muted small">Hakushi theme, its own accent, comfortable density, Outfit, no custom colours.</span>
         </div>
       )}
+    </>
+  );
+}
+
+const ACTION_LABEL: Record<BlockAction, string> = { junk: "Junk", trash: "Trash", archive: "Archive" };
+
+/** Blocked senders: one list for every account. */
+function BlockedTab({ onChanged }: { onChanged: () => void }) {
+  const [entries, setEntries] = useState<BlockEntry[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [sender, setSender] = useState("");
+  const [kind, setKind] = useState<BlockKind>("address");
+  const [action, setAction] = useState<BlockAction>("junk");
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const load = () => api.blocklist().then((r) => setEntries(r.entries), () => setError("Couldn't load the list."));
+  useEffect(() => void load(), []);
+
+  const add = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    setNote(null);
+    try {
+      const r = await api.block({ sender: sender.trim(), kind, action, moveExisting: true });
+      setNote(`Blocked ${r.entry.pattern}${r.moved ? `; moved ${r.moved} message${r.moved === 1 ? "" : "s"} to ${ACTION_LABEL[action]}` : ""}.`);
+      setSender("");
+      await load();
+      onChanged();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Couldn't block that.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const unblock = async (en: BlockEntry) => {
+    await api.unblock(en.id).catch(() => setError("Couldn't unblock."));
+    setNote(`Unblocked ${en.pattern}. Mail already moved stays in ${ACTION_LABEL[en.action]}.`);
+    await load();
+    onChanged();
+  };
+
+  return (
+    <>
+      <h2>Blocked senders</h2>
+      <p className="muted">
+        One list for every account. New mail from these senders skips your inbox and goes to the folder shown, and it's never sent to the AI.
+        Block from a message with the <strong>Block sender</strong> button.
+      </p>
+      {entries === null ? (
+        <p className="muted small">Loading…</p>
+      ) : entries.length === 0 ? (
+        <p className="muted small blocked-empty">Nobody blocked yet.</p>
+      ) : (
+        <ul className="account-list blocked-list">
+          {entries.map((en) => (
+            <li key={en.id}>
+              <div className="grow minw0">
+                <div className="ellipsis"><strong>{en.kind === "domain" ? `Everyone at ${en.pattern}` : en.pattern}</strong></div>
+                <div className="muted small">
+                  To {ACTION_LABEL[en.action]} · {en.hits ? `${en.hits} caught${en.lastHitAt ? `, last ${new Date(`${en.lastHitAt.replace(" ", "T")}Z`).toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : ""}` : "nothing caught yet"}
+                </div>
+              </div>
+              <button type="button" className="btn small" onClick={() => void unblock(en)}>Unblock</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <h3>Block someone</h3>
+      <form className="blocked-add" onSubmit={add}>
+        <input aria-label="Address or domain" placeholder={kind === "domain" ? "example.com" : "someone@example.com"} value={sender} onChange={(e) => setSender(e.target.value)} />
+        <select aria-label="What to block" value={kind} onChange={(e) => setKind(e.target.value as BlockKind)}>
+          <option value="address">This address</option>
+          <option value="domain">Whole domain</option>
+        </select>
+        <select aria-label="Where their mail goes" value={action} onChange={(e) => setAction(e.target.value as BlockAction)}>
+          <option value="junk">To Junk</option>
+          <option value="trash">To Trash</option>
+          <option value="archive">Archive</option>
+        </select>
+        <button className="btn primary" disabled={!sender.trim() || busy}>{busy ? "Blocking…" : "Block"}</button>
+      </form>
+      <p className="muted small">Mail already in your inboxes from them is moved too.</p>
+      {note && <p className="small">{note}</p>}
+      {error && <div className="form-error">{error}</div>}
     </>
   );
 }

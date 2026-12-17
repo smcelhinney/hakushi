@@ -54,6 +54,10 @@ export type MessageDetail = MessageItem & {
   unsubscribed: Unsubscribed | null;
   attachments: Attachment[];
 };
+export type BlockKind = "address" | "domain";
+export type BlockAction = "junk" | "trash" | "archive";
+export type BlockEntry = { id: number; pattern: string; kind: BlockKind; action: BlockAction; hits: number; lastHitAt: string | null; createdAt: string };
+export type BlockPreview = { pattern: string; kind: BlockKind; sharedProvider: boolean; existing: number; perAccount: Array<{ accountId: number; count: number }> };
 export type Attachment = { part: string; filename: string; mime: string; size: number };
 /** Download URL for an attachment; `preview` shows images and PDFs in the browser instead. */
 export const attachmentUrl = (messageId: number, part: string, preview = false) =>
@@ -259,6 +263,12 @@ export const api = {
     req<{ brief: Brief | null; briefError: string | null }>("POST", "/today/brief", { start: start.toISOString(), tz, force }),
 
   todayBackground: (date: string) => req<{ background: Background | null }>("GET", `/today/background${qs({ date })}`),
+  blocklist: () => req<{ entries: BlockEntry[] }>("GET", "/blocklist"),
+  blockPreview: (sender: string, kind: BlockKind) => req<BlockPreview>("GET", `/blocklist/preview${qs({ sender, kind })}`),
+  block: (b: { sender: string; kind: BlockKind; action: BlockAction; moveExisting: boolean }) => req<{ entry: BlockEntry; moved: number }>("POST", "/blocklist", b),
+  blockMany: (b: { senders: string[]; action: BlockAction; moveExisting: boolean }) =>
+    req<{ blocked: string[]; skipped: Array<{ sender: string; error: string }>; moved: number }>("POST", "/blocklist/many", b),
+  unblock: (id: number) => req<{ ok: true }>("DELETE", `/blocklist/${id}`),
   nextBackground: (date: string) => req<{ background: Background }>("POST", "/today/background/next", { date }),
   backgroundSettings: () => req<BackgroundSettings>("GET", "/settings/background"),
   saveBackgroundSettings: (p: { enabled?: boolean; query?: string; unsplashKey?: string }) => req<BackgroundSettings>("PUT", "/settings/background", p),

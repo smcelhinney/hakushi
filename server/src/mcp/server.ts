@@ -113,7 +113,7 @@ export function buildMcpServer(deps: McpDeps, client?: string): McpServer {
       const rows = db
         .prepare(
           `SELECT a.id, a.name, a.email, (SELECT count(*) FROM messages m JOIN folders f ON f.id = m.folder_id
-             WHERE m.account_id = a.id AND f.special_use = '\\Inbox' AND m.seen = 0) AS unread FROM accounts a ORDER BY a.id`,
+             WHERE m.account_id = a.id AND f.special_use = '\\Inbox' AND COALESCE(m.blocked, 0) = 0 AND m.seen = 0) AS unread FROM accounts a ORDER BY a.id`,
         )
         .all() as Array<{ id: number; name: string; email: string; unread: number }>;
       return json(rows.map((r) => ({ ...r, sync: status.get(r.id)?.state ?? "stopped" })));
@@ -135,7 +135,7 @@ export function buildMcpServer(deps: McpDeps, client?: string): McpServer {
     logged("list_unread", async ({ account_id, category, limit }) => {
       const rows = db
         .prepare(
-          `${SELECT} WHERE f.special_use = '\\Inbox' AND m.seen = 0 ${account_id ? "AND m.account_id = ?" : ""}
+          `${SELECT} WHERE f.special_use = '\\Inbox' AND COALESCE(m.blocked, 0) = 0 AND m.seen = 0 ${account_id ? "AND m.account_id = ?" : ""}
            ${category ? `AND ${TAB_SQL[category]}` : ""} ORDER BY m.date DESC LIMIT ?`,
         )
         .all(...(account_id ? [account_id] : []), limit ?? 25) as Row[];
@@ -238,16 +238,16 @@ export function buildMcpServer(deps: McpDeps, client?: string): McpServer {
       annotations: { readOnlyHint: true },
     },
     logged("inbox_overview", async () => {
-      const unread = `${SELECT} WHERE f.special_use = '\\Inbox' AND m.seen = 0`;
+      const unread = `${SELECT} WHERE f.special_use = '\\Inbox' AND COALESCE(m.blocked, 0) = 0 AND m.seen = 0`;
       const byAccount = db
         .prepare(
           `SELECT a.name AS account, count(m.id) AS unread FROM accounts a LEFT JOIN messages m ON m.account_id = a.id AND m.seen = 0
-           AND m.folder_id IN (SELECT id FROM folders WHERE special_use = '\\Inbox') GROUP BY a.id ORDER BY a.id`,
+           AND COALESCE(m.blocked, 0) = 0 AND m.folder_id IN (SELECT id FROM folders WHERE special_use = '\\Inbox') GROUP BY a.id ORDER BY a.id`,
         )
         .all();
       const count = (cond: string) =>
         (db.prepare(`SELECT count(*) n FROM messages m JOIN folders f ON f.id = m.folder_id LEFT JOIN triage t ON t.message_id = m.id
-          WHERE f.special_use = '\\Inbox' AND m.seen = 0 AND ${cond}`).get() as { n: number }).n;
+          WHERE f.special_use = '\\Inbox' AND COALESCE(m.blocked, 0) = 0 AND m.seen = 0 AND ${cond}`).get() as { n: number }).n;
       const today = new Date().toISOString().slice(0, 10);
       return json({
         unread_by_account: byAccount,

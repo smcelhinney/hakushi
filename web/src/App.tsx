@@ -3,6 +3,7 @@ import { api, ApiError, setUnauthorizedHandler, TABS, type AccountTree, type Dra
 import { Login } from "./components/Login";
 import { Sidebar, type Dragging } from "./components/Sidebar";
 import { SelectionPanel } from "./components/SelectionPanel";
+import { BlockDialog, type BlockRequest, type BlockResult } from "./components/BlockDialog";
 import { MessageList } from "./components/MessageList";
 import { Reader } from "./components/Reader";
 import { Settings, type SettingsTab } from "./components/Settings";
@@ -447,6 +448,34 @@ function Mail({ onSignOut }: { onSignOut: () => void }) {
     }
   };
 
+  // Block senders (dialog), then take their mail out of the list straight away.
+  const [blockReq, setBlockReq] = useState<BlockRequest | null>(null);
+  const senderKey = (a: string) => {
+    const s = a.trim().toLowerCase();
+    const at = s.lastIndexOf("@");
+    return at < 1 ? s : `${s.slice(0, at).replace(/\+.*$/, "")}@${s.slice(at + 1)}`;
+  };
+  const isBlockedBy = (r: BlockResult, from: string | null) => {
+    if (!from) return false;
+    const addr = senderKey(from);
+    const domain = addr.split("@")[1] ?? "";
+    return r.patterns.some((p, i) => (r.kinds[i] === "domain" ? domain === p || domain.endsWith(`.${p}`) : addr === p));
+  };
+  const blockDone = (r: BlockResult) => {
+    setBlockReq(null);
+    clearMulti();
+    const items = searching ? searchItems : listRef.current.items;
+    const gone = items.filter((i) => isBlockedBy(r, i.from.address));
+    if (gone.length) dropFromList(gone, -1);
+    if (messageId !== null && gone.some((g) => g.id === messageId)) {
+      const next = items.find((i) => !gone.includes(i) && i.id !== messageId);
+      go({ view, messageId: next?.id ?? null }, true);
+    }
+    const where = { junk: "Junk", trash: "Trash", archive: "the archive" }[r.action];
+    flash(`Blocked ${r.patterns.length === 1 ? r.patterns[0] : `${r.patterns.length} senders`}${r.moved ? `. Moved ${plural(r.moved)} to ${where}.` : "."}`);
+    void loadFolders();
+  };
+
   // Drag a message (or the multi-selection) from the list onto a folder of the same account.
   const [dragging, setDragging] = useState<Dragging | null>(null);
   const startDrag = (m: MessageItem | null) => {
@@ -632,6 +661,7 @@ function Mail({ onSignOut }: { onSignOut: () => void }) {
           accounts={tree}
           onArchive={() => void archiveMany(multiItems)}
           onMove={(f) => void moveMany(multiItems, f)}
+          onBlock={() => setBlockReq({ kind: "many", addresses: [...new Set(multiItems.map((i) => i.from.address).filter((a): a is string => !!a))] })}
           onClear={clearMulti}
         />
       ) : (
@@ -648,9 +678,11 @@ function Mail({ onSignOut }: { onSignOut: () => void }) {
         }}
         onReply={(mode) => messageId && void openCompose(mode, messageId)}
         onComposeTo={(to, subject, text, accountId) => setComposer({ draft: { accountId, to: [to], cc: [], subject, text }, error: null })}
+        onBlock={(m) => setBlockReq({ kind: "single", address: m.from.address!, name: m.from.name, isNewsletter: !!m.unsubscribe })}
       />
       )}
 
+      {blockReq && <BlockDialog request={blockReq} onClose={() => setBlockReq(null)} onDone={blockDone} />}
       {composer && (
         <Composer
           key={JSON.stringify(composer.draft.replyTo ?? "new")}

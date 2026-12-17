@@ -10,6 +10,8 @@ import { mailRoutes, HttpError } from "./routes/mail.js";
 import { sessionRoutes } from "./routes/session.js";
 import { composeRoutes } from "./routes/compose.js";
 import { DraftService } from "./mail/drafts.js";
+import { BlockList } from "./mail/blocklist.js";
+import { blocklistRoutes } from "./routes/blocklist.js";
 import { eventRoutes } from "./routes/events.js";
 import { aiRoutes } from "./routes/ai.js";
 import { mcpRoutes, mcpSettingsRoutes } from "./routes/mcp.js";
@@ -40,6 +42,7 @@ export type AppDeps = {
   /** fetch used for daily background photos; null disables backgrounds (tests). */
   backgroundFetch?: typeof fetch | null;
   drafts?: DraftService;
+  blocklist?: BlockList;
 };
 
 export function createApp(deps: AppDeps) {
@@ -67,6 +70,7 @@ export function createApp(deps: AppDeps) {
   const store = new MailStore(deps.db, deps.vault);
   const mcpSettings = new McpSettings(deps.db);
   const drafts = deps.drafts ?? new DraftService(deps.db, store, deps.sync, (m) => console.log(m));
+  const blocklist = deps.blocklist ?? new BlockList(deps.db, deps.sync, (m) => console.log(m));
   const oauth = new OAuthStore(deps.db);
   // OAuth (discovery, registration, consent, tokens) for MCP clients like Claude.ai and ChatGPT.
   app.route("/", oauthRoutes({ store: oauth, ownerToken: deps.ownerToken }));
@@ -80,6 +84,7 @@ export function createApp(deps: AppDeps) {
   api.route("/accounts", accountRoutes(deps));
   api.route("/", mailRoutes({ db: deps.db, store, sync: deps.sync }));
   api.route("/", composeRoutes({ db: deps.db, vault: deps.vault, store, sync: deps.sync, drafts }));
+  api.route("/", blocklistRoutes(blocklist));
   api.route("/", eventRoutes(deps.sync));
   if (deps.ai) api.route("/", aiRoutes(deps.ai));
   api.route("/", mcpSettingsRoutes(mcpSettings, oauth));

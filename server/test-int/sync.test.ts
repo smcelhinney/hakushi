@@ -271,4 +271,29 @@ describe("mail sync against Dovecot", () => {
     expect(page.headers.get("x-content-type-options")).toBe("nosniff");
     expect((await get(`/api/messages/${item.id}/attachments/9`)).status).toBe(404);
   });
+
+  it("blocks a sender across the account: existing inbox mail and new mail go to Junk", async () => {
+    await admin.append("INBOX", mail({ from: "Deals <deals+winter@spammy.test>", subject: "Block me 1", body: "x" }));
+    await admin.append("INBOX", mail({ from: "Deals <deals@spammy.test>", subject: "Block me 2", body: "x" }));
+    await admin.append("INBOX", mail({ from: "Friend <friend@spammy.test>", subject: "Keep me", body: "x" }));
+    const inbox = async () => (await api("GET", "/api/inbox?all=1&limit=200")).json.items.map((i: any) => i.subject);
+    await until(async () => (await inbox()).includes("Block me 2"), "seed synced");
+    const preview = await api("GET", "/api/blocklist/preview?sender=Deals%20%3Cdeals%2Bx%40spammy.test%3E&kind=address");
+    expect(preview.json).toMatchObject({ pattern: "deals@spammy.test", existing: 2, sharedProvider: false });
+    const r = await api("POST", "/api/blocklist", { sender: "deals@spammy.test", kind: "address", action: "junk", moveExisting: true });
+    expect(r.status).toBe(201);
+    expect(r.json.moved).toBe(2);
+    const now = await inbox();
+    expect(now).not.toContain("Block me 1");
+    expect(now).toContain("Keep me");
+    // New mail from the blocked sender is hidden and moved by itself.
+    await admin.append("INBOX", mail({ from: "deals@spammy.test", subject: "Block me 3", body: "x" }));
+    await admin.mailboxOpen("Sent");
+    await until(async () => (await admin.status("Junk", { messages: true })).messages === 3, "new blocked mail moved to Junk");
+    expect(await inbox()).not.toContain("Block me 3");
+    expect((await admin.status("INBOX", { messages: true, unseen: true })).messages).toBeGreaterThan(0);
+    const list = (await api("GET", "/api/blocklist")).json.entries;
+    expect(list[0]).toMatchObject({ pattern: "deals@spammy.test", hits: 3 });
+    expect((await api("DELETE", `/api/blocklist/${list[0].id}`)).status).toBe(200);
+  });
 });

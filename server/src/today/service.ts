@@ -66,13 +66,13 @@ export class TodayService {
     const mail = Object.fromEntries(
       MAIL_GROUPS.map((g) => [
         g,
-        (this.db.prepare(`${SELECT} WHERE f.special_use = '\\Inbox' AND m.seen = 0 AND ${GROUP_SQL[g]} ORDER BY m.date DESC LIMIT 50`).all() as Row[]).map(toMail),
+        (this.db.prepare(`${SELECT} WHERE f.special_use = '\\Inbox' AND COALESCE(m.blocked, 0) = 0 AND m.seen = 0 AND ${GROUP_SQL[g]} ORDER BY m.date DESC LIMIT 50`).all() as Row[]).map(toMail),
       ]),
     ) as Record<MailGroup, TodayMail[]>;
     // Dates mentioned in any mail (read or not) that fall in the window: bookings, appointments.
     const mentioned = (
       this.db
-        .prepare(`${SELECT} WHERE t.mentioned_date >= ? AND t.mentioned_date < ? AND COALESCE(t.is_spam,0) = 0 ORDER BY t.mentioned_date`)
+        .prepare(`${SELECT} WHERE t.mentioned_date >= ? AND t.mentioned_date < ? AND COALESCE(t.is_spam,0) = 0 AND COALESCE(m.blocked, 0) = 0 ORDER BY t.mentioned_date`)
         .all(start.toISOString().slice(0, 10), end.toISOString().slice(0, 16)) as Row[]
     ).map(toMail);
     return { start: start.toISOString(), end: end.toISOString(), events, mail, mentioned };

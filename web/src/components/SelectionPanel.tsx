@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { AccountTree, Folder, MessageItem } from "../api";
 import { splitAccountName } from "../lib/format";
-import { IconArchive, IconClose, IconFolder } from "./Icons";
+import { IconArchive, IconBlock, IconClose, IconFolder } from "./Icons";
 
 /** Background art: a small stack of envelopes. */
 const Envelopes = () => (
@@ -30,6 +30,8 @@ export function SelectionPanel(props: {
   onArchive: () => void;
   onMove: (folder: Folder) => void;
   onClear: () => void;
+  /** Opens the block dialog for the selection's senders. */
+  onBlock?: () => void;
 }) {
   const { items, accounts } = props;
   const [moving, setMoving] = useState(false);
@@ -61,6 +63,11 @@ export function SelectionPanel(props: {
           >
             <IconFolder size={16} /> Move…
           </button>
+          {props.onBlock && (
+            <button className="btn" onClick={props.onBlock} title="Block everyone who sent these messages">
+              <IconBlock size={16} /> Block senders…
+            </button>
+          )}
           <button className="btn ghost" onClick={props.onClear} title="Clear selection (Esc)">
             Clear
           </button>

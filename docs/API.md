@@ -26,6 +26,14 @@ cookie writes also need `X-UI: 1`). `GET /api/events` is a Server-Sent Events st
 - Drafts (local-first: saved to SQLite instantly, mirrored to each account's Drafts folder in the background; drafts made in other apps are imported): `GET /api/drafts?refresh=0|1` (items carry `draftStatus` pending/synced/error) · `GET /api/drafts/:id` (to/cc/bcc/subject/text/threading) · `POST /api/drafts` `{accountId, to, cc, bcc, subject, text, replyTo?, inReplyTo?, references?, draftId? (replace)}` · `DELETE /api/drafts/:id`; `POST /api/send` accepts `draftId` (removed after sending)
 - `POST /api/messages/:id/unsubscribe` (one-click, public https only) · `POST /api/messages/:id/unsubscribe/requested` · `GET/POST/DELETE /api/images/allowed`
 
+## Blocked senders
+One list for every account. Hakushi enforces it: matching inbox mail is hidden at once (and kept away from AI), then moved
+on the server to the account's Junk, Trash or Archive folder (created if missing).
+- `GET /api/blocklist` → `{entries: [{id, pattern, kind: address|domain, action: junk|trash|archive, hits, lastHitAt, createdAt}]}`
+- `GET /api/blocklist/preview?sender=&kind=address|domain` → `{pattern, kind, sharedProvider, existing, perAccount}` (counts matching inbox mail on the servers; 400 for your own address or domain)
+- `POST /api/blocklist` `{sender, kind, action, moveExisting}` → `{entry, moved}` · `POST /api/blocklist/many` `{senders[], action, moveExisting}` (exact addresses)
+- `DELETE /api/blocklist/:id` (mail already moved stays where it is)
+
 ## Calendar
 - `GET/POST /api/cal/accounts` `{preset:"nextcloud"|"other", serverUrl, username, password, name?}` (tests login first; Nextcloud gets `/remote.php/dav` appended) · `DELETE /api/cal/accounts/:id` · `POST /api/cal/accounts/test`
 - `GET /api/cal/calendars` · `PATCH /api/cal/calendars/:id` `{visible?, colour?}`

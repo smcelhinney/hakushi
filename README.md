@@ -68,6 +68,7 @@ and search your mail and calendar and write drafts. It can never send mail.
   Claude writes one-line summaries and a daily brief.
 - **Home screen**: AI brief, the next few days of events, unopened mail grouped by category, and an optional daily photo.
 - **Calendars** over CalDAV, with create/edit/delete and recurring events.
+- **Block senders** across every account (an address or a whole domain), with their mail sent to Junk, Trash or Archive.
 - **Privacy**: remote images blocked by default (per-site allowlist), HTML mail in a sandboxed iframe, RFC 8058 one-click unsubscribe.
 - **MCP server**: list, search and read mail, list events, create drafts, and optionally mark read or archive. Every call is logged.
 - **Two themes**: Hakushi (paper and ink, the default) and Classic, each in light and dark. Make them yours: accent colour, custom colours (import/export JSON), compact density and font.

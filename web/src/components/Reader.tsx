@@ -2,10 +2,12 @@ import { useMemo, useState } from "react";
 import { api, ApiError, attachmentUrl, type Attachment, type MessageDetail, type Triage, type Unsubscribed } from "../api";
 import { colourFor, fullDate, initials, splitAccountName, accountColour } from "../lib/format";
 import { renderEmail } from "../lib/sanitize";
-import { IconArchive, IconBack, IconClip, IconDownload, IconForward, IconImage, IconMail, IconReply, IconReplyAll, IconSparkle, LogoMark } from "./Icons";
+import { IconArchive, IconBack, IconBlock, IconClip, IconDownload, IconForward, IconImage, IconMail, IconReply, IconReplyAll, IconSparkle, LogoMark } from "./Icons";
 import { LoadingEnvelope } from "./LoadingEnvelope";
 
 type Props = {
+  /** Opens the block-sender dialog for this message's sender. */
+  onBlock?: (m: MessageDetail) => void;
   message: MessageDetail | null;
   loading: boolean;
   error: string | null;
@@ -114,7 +116,7 @@ function UnsubscribeButton({ message, onComposeTo }: { message: MessageDetail; o
   );
 }
 
-export function Reader({ message, loading, error, onBack, onArchive, onMarkUnread, onReply, onComposeTo }: Props) {
+export function Reader({ message, loading, error, onBack, onArchive, onMarkUnread, onReply, onComposeTo, onBlock }: Props) {
   const [remoteFor, setRemoteFor] = useState<number | null>(null);
   // Sites allowed/blocked during this visit, so the banner updates without refetching the message.
   const [sitePref, setSitePref] = useState<Record<string, boolean>>({});
@@ -167,6 +169,11 @@ export function Reader({ message, loading, error, onBack, onArchive, onMarkUnrea
         <button className="icon-btn" onClick={() => onReply("replyAll")} title="Reply all (a)" aria-label="Reply all"><IconReplyAll /></button>
         <button className="icon-btn" onClick={() => onReply("forward")} title="Forward (f)" aria-label="Forward"><IconForward /></button>
         <div className="grow" />
+        {onBlock && message.from.address && (
+          <button className="icon-btn" onClick={() => onBlock(message)} title="Block sender…" aria-label="Block sender">
+            <IconBlock />
+          </button>
+        )}
         <button className="icon-btn" onClick={onMarkUnread} title="Mark unread (u)" aria-label="Mark unread">
           <IconMail />
         </button>
