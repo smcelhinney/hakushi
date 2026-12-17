@@ -31,7 +31,7 @@ describe("daily background", () => {
     expect(a).toMatchObject({ provider: "picsum", date: "2026-12-16" });
     expect(a!.url).toMatch(/^https:\/\/picsum\.photos\/id\/\d+\/2400\/1350$/);
     expect(Number(a!.url.split("/")[4]) % 3).not.toBe(0); // portrait ones filtered out
-    expect(a!.photoUrl).toContain("utm_source=unified_inbox");
+    expect(a!.photoUrl).toContain("utm_source=hakushi");
     const again = await bg.forDate("2026-12-16");
     expect(again).toEqual(a);
     expect(calls).toHaveLength(1); // cached
@@ -51,6 +51,30 @@ describe("daily background", () => {
     expect(calls[0]).toContain("orientation=landscape");
     await new Promise((r) => setTimeout(r, 0));
     expect(calls.some((c) => c.endsWith("/download"))).toBe(true);
+  });
+
+  it("swaps today's photo for a different random one and caches it", async () => {
+    const bg = new BackgroundService(db, vault, fakeFetch);
+    const first = await bg.forDate("2026-12-16");
+    for (let i = 0; i < 5; i++) {
+      const prev = (await bg.forDate("2026-12-16"))!;
+      const next = await bg.next("2026-12-16");
+      expect(next).toMatchObject({ provider: "picsum", date: "2026-12-16" });
+      expect(next!.url).not.toBe(prev.url);
+      expect(Number(next!.url.split("/")[4]) % 3).not.toBe(0); // still landscape only
+      expect(await bg.forDate("2026-12-16")).toEqual(next); // the new one sticks for the rest of the day
+    }
+    expect(first).toBeTruthy();
+  });
+
+  it("asks Unsplash again with the theme when there's a key", async () => {
+    const bg = new BackgroundService(db, vault, fakeFetch);
+    bg.update({ unsplashKey: "k", query: "kyoto" });
+    await bg.forDate("2026-12-16");
+    calls = [];
+    const next = await bg.next("2026-12-16");
+    expect(next).toMatchObject({ provider: "unsplash" });
+    expect(calls.filter((c) => c.startsWith("https://api.unsplash.com/photos/random")).every((c) => c.includes("query=kyoto"))).toBe(true);
   });
 
   it("can be turned off", async () => {

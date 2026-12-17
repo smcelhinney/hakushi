@@ -62,6 +62,20 @@ export function TodayView({ tick, onOpenMessage, onOpenCalendar, onMenu, onOpenS
   const [bgLoaded, setBgLoaded] = useState(false);
   const [scrim, setScrim] = useState(0.3); // overlay strength, tuned to the photo's brightness once it loads
   const bgDate = isoDate(new Date());
+  const [bgBusy, setBgBusy] = useState(false);
+  /** Preload a photo and measure its brightness. Resolves with the overlay strength (null if pixels can't be read). */
+  const preload = (url: string) =>
+    new Promise<number | null>((resolve) => {
+      const img = new Image();
+      img.crossOrigin = "anonymous"; // lets us read pixels to measure brightness (Picsum and Unsplash allow CORS)
+      img.onload = () => {
+        const lum = averageLuminance(img);
+        // Dark photo → barely any overlay; bright photo → enough to keep white text readable.
+        resolve(lum === null ? null : Math.min(0.55, Math.max(0.05, (lum - 0.2) * 0.9)));
+      };
+      img.onerror = () => resolve(null);
+      img.src = url;
+    });
   useEffect(() => {
     let cancelled = false;
     api
@@ -69,25 +83,35 @@ export function TodayView({ tick, onOpenMessage, onOpenCalendar, onMenu, onOpenS
       .then(({ background }) => {
         if (cancelled || !background) return setBg(null);
         // Preload, then fade in, so the page never flashes a half-loaded photo.
-        const img = new Image();
-        img.crossOrigin = "anonymous"; // lets us read pixels to measure brightness (Picsum and Unsplash allow CORS)
-        img.onload = () => {
-          if (cancelled) return;
-          const lum = averageLuminance(img);
-          // Dark photo → barely any overlay; bright photo → enough to keep white text readable.
-          if (lum !== null) setScrim(Math.min(0.55, Math.max(0.05, (lum - 0.2) * 0.9)));
-          setBgLoaded(true);
-        };
-        img.onerror = () => !cancelled && setBgLoaded(true);
-        img.src = background.url;
         setBgLoaded(false);
         setBg(background);
+        void preload(background.url).then((s) => {
+          if (cancelled) return;
+          if (s !== null) setScrim(s);
+          setBgLoaded(true);
+        });
       })
       .catch(() => setBg(null));
     return () => {
       cancelled = true;
     };
   }, [bgDate, tick]);
+  /** Another photo: keep the current one up while the next preloads, then swap. */
+  const nextPhoto = async () => {
+    if (bgBusy) return;
+    setBgBusy(true);
+    try {
+      const { background } = await api.nextBackground(bgDate);
+      const s = await preload(background.url);
+      if (s !== null) setScrim(s);
+      setBg(background);
+      setBgLoaded(true);
+    } catch {
+      /* keep the current photo */
+    } finally {
+      setBgBusy(false);
+    }
+  };
   const today = startOfDay(new Date());
 
   const load = useCallback(async () => {
@@ -264,8 +288,19 @@ export function TodayView({ tick, onOpenMessage, onOpenCalendar, onMenu, onOpenS
 
         {bg && (
           <div className="photo-credit">
-            Photo by {bg.authorUrl ? <a href={bg.authorUrl} target="_blank" rel="noreferrer">{bg.author}</a> : bg.author} on{" "}
-            <a href={bg.photoUrl} target="_blank" rel="noreferrer">Unsplash</a>
+            <span>
+              Photo by {bg.authorUrl ? <a href={bg.authorUrl} target="_blank" rel="noreferrer">{bg.author}</a> : bg.author} on{" "}
+              <a href={bg.photoUrl} target="_blank" rel="noreferrer">Unsplash</a>
+            </span>
+            <button
+              type="button"
+              className={`photo-next ${bgBusy ? "busy" : ""}`}
+              onClick={() => void nextPhoto()}
+              disabled={bgBusy}
+              title={bg.provider === "unsplash" ? "Show another photo matching your photo theme" : "Show another random photo"}
+            >
+              <IconRefresh size={12} /> {bgBusy ? "Loading…" : "New photo"}
+            </button>
           </div>
         )}
       </div>

@@ -47,6 +47,7 @@ Settings → Appearance, saved in each browser:
 
 ## Home screen
 - **Daily photo**: Lorem Picsum by default, which needs no key. Add an Unsplash access key to theme it with a search word.
+  **New photo** (next to the credit) swaps today's photo for another one matching your theme, or a random one without a key.
 - **Brief**: needs AI switched on and a Claude key.
 
 ## MCP
