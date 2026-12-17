@@ -7,11 +7,12 @@ import { BlockList, entryMatches, normaliseAddress } from "../src/mail/blocklist
 import type { SyncControl } from "../src/mail/sync-manager.js";
 
 const vault = createVault(randomBytes(32));
-let db: DB, store: MailStore, moves: Array<{ uids: number[]; target: string }>;
+let db: DB, store: MailStore, moves: Array<{ path: string; uids: number[]; target: string }>;
 const fakeAccount = {
   blockTarget: (a: string) => ({ junk: "Junk", trash: "Trash", archive: "Archive" })[a]!,
-  moveInboxUids: async (uids: number[], target: string) => void moves.push({ uids, target }),
-  inboxUidsFrom: async () => [] as number[],
+  moveUids: async (path: string, uids: number[], target: string) => void moves.push({ path, uids, target }),
+  folderUidsFrom: async () => [] as number[],
+  junkPath: () => "Junk",
 };
 const sync: SyncControl = { add() {}, async remove() {}, status: () => [], subscribe: () => () => {}, notify() {}, get: () => fakeAccount as never };
 
@@ -20,12 +21,12 @@ beforeEach(() => {
   store = new MailStore(db, vault);
   db.prepare("INSERT INTO accounts (name, email, imap_host, imap_port, username, password_enc) VALUES ('Me', 'me@fernbrook.me', 'h', 993, 'u', ?)").run(vault.encrypt("p"));
   db.prepare("INSERT INTO accounts (name, email, imap_host, imap_port, username, password_enc) VALUES ('G', 'me@gmail.com', 'h', 993, 'u', ?)").run(vault.encrypt("p"));
-  store.syncFolderList(1, [{ path: "INBOX", name: "INBOX", flags: new Set() }]);
+  store.syncFolderList(1, [{ path: "INBOX", name: "INBOX", flags: new Set() }, { path: "Junk", name: "Junk", specialUse: "\\Junk", flags: new Set() }]);
   moves = [];
 });
 
-const mail = (uid: number, fromAddr: string): MessageInsert => ({
-  accountId: 1, folderId: store.folder(1, "INBOX")!.id, uid, messageId: null, threadId: null, fromName: null, fromAddr, toAddrs: "me@fernbrook.me",
+const mail = (uid: number, fromAddr: string, folder = "INBOX"): MessageInsert => ({
+  accountId: 1, folderId: store.folder(1, folder)!.id, uid, messageId: null, threadId: null, fromName: null, fromAddr, toAddrs: "me@fernbrook.me",
   subject: `m${uid}`, date: new Date().toISOString(), internalDate: null, seen: false, flagged: false, hasAttachments: false, listUnsubscribe: null, textPart: "1", htmlPart: null,
 });
 const blockedFlags = () => (db.prepare("SELECT uid, blocked FROM messages ORDER BY uid").all() as Array<{ uid: number; blocked: number }>).map((r) => `${r.uid}:${r.blocked}`);
@@ -62,7 +63,7 @@ describe("block list", () => {
     b.onChanged(1);
     expect(blockedFlags()).toEqual(["1:1", "2:0", "3:1"]);
     expect(await b.enforce(1)).toBe(2);
-    expect(moves).toEqual([{ uids: [1, 3], target: "Junk" }]);
+    expect(moves).toEqual([{ path: "INBOX", uids: [1, 3], target: "Junk" }]);
     expect(b.list()[0]).toMatchObject({ hits: 2, lastHitAt: expect.any(String) });
     b.remove(e.id);
     expect(blockedFlags()).toEqual(["1:0", "2:0", "3:0"]); // (still cached here because the fake doesn't move)
@@ -73,6 +74,18 @@ describe("block list", () => {
     const b = new BlockList(db, sync);
     b.add("trailhead.co", "domain", "trash");
     expect(await b.enforce(1)).toBe(2);
-    expect(moves).toEqual([{ uids: [1, 2], target: "Trash" }]);
+    expect(moves).toEqual([{ path: "INBOX", uids: [1, 2], target: "Trash" }]);
+  });
+
+  it("also clears the spam folder when the destination is Trash or Archive, but leaves spam alone for Junk", async () => {
+    store.upsertMessages([mail(10, "spam@outlook.test", "Junk"), mail(11, "other@outlook.test", "Junk")]);
+    const b = new BlockList(db, sync);
+    const e = b.add("spam@outlook.test", "address", "junk");
+    if ("error" in e) throw new Error(e.error);
+    expect(blockedFlags()).toEqual(["10:0", "11:0"]); // already in Junk: nothing to do
+    b.add("spam@outlook.test", "address", "trash"); // same sender, now to Trash
+    expect(blockedFlags()).toEqual(["10:1", "11:0"]);
+    expect(await b.enforce(1)).toBe(1);
+    expect(moves).toEqual([{ path: "Junk", uids: [10], target: "Trash" }]);
   });
 });

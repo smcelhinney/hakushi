@@ -18,7 +18,8 @@ export function blocklistRoutes(blocklist: BlockList) {
     const check = blocklist.check(q.data.sender, q.data.kind);
     if ("error" in check) return c.json({ error: check.error }, 400);
     const perAccount = await blocklist.preview({ pattern: check.pattern, kind: q.data.kind });
-    return c.json({ ...check, kind: q.data.kind, existing: perAccount.reduce((n, a) => n + a.count, 0), perAccount });
+    // existing: inbox mail; existingJunk: mail in spam folders (moved too unless the destination is Junk).
+    return c.json({ ...check, kind: q.data.kind, existing: perAccount.reduce((n, a) => n + a.inbox, 0), existingJunk: perAccount.reduce((n, a) => n + a.junk, 0), perAccount });
   });
 
   app.post("/blocklist", async (c) => {

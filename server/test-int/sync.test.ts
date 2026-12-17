@@ -296,4 +296,23 @@ describe("mail sync against Dovecot", () => {
     expect(list[0]).toMatchObject({ pattern: "deals@spammy.test", hits: 3 });
     expect((await api("DELETE", `/api/blocklist/${list[0].id}`)).status).toBe(200);
   });
+
+  it("blocking to Trash also clears the sender's mail out of Spam", async () => {
+    await admin.mailboxCreate("Junk").catch(() => {});
+    await admin.append("Junk", mail({ from: "Pharma <pills@spamhaus-like.test>", subject: "Spam to trash 1", body: "x" }));
+    await admin.append("Junk", mail({ from: "Pharma <pills@spamhaus-like.test>", subject: "Spam to trash 2", body: "x" }));
+    await admin.append("Junk", mail({ from: "Other <other@spamhaus-like.test>", subject: "Other spam", body: "x" }));
+    await api("POST", "/api/accounts/1/sync");
+    const preview = (await api("GET", "/api/blocklist/preview?sender=pills%40spamhaus-like.test&kind=address")).json;
+    expect(preview).toMatchObject({ existing: 0, existingJunk: 2 });
+    const r = await api("POST", "/api/blocklist", { sender: "pills@spamhaus-like.test", kind: "address", action: "trash", moveExisting: true });
+    expect(r.json.moved).toBe(2);
+    await admin.mailboxOpen("INBOX");
+    expect((await admin.status("Junk", { messages: true })).messages).toBe(4); // 3 from the earlier block test + "Other spam"
+    const trash = await admin.mailboxOpen("Trash");
+    const subjects = (await admin.fetchAll("1:*", { envelope: true })).map((m) => m.envelope?.subject);
+    expect(subjects).toEqual(expect.arrayContaining(["Spam to trash 1", "Spam to trash 2"]));
+    expect(trash.exists).toBeGreaterThanOrEqual(2);
+    await admin.mailboxOpen("INBOX");
+  });
 });

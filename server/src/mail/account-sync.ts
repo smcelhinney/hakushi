@@ -623,13 +623,18 @@ export class AccountSync extends EventEmitter {
     return this.store.folderBySpecialUse(this.accountId, "\\Junk")?.path ?? named("Junk", "Spam", "Junk E-mail", "Junk Email") ?? "Junk";
   }
 
+  /** This account's spam folder, if it has one (special-use \\Junk, else a commonly named folder). */
+  junkPath(): string | null {
+    return this.store.folderBySpecialUse(this.accountId, "\\Junk")?.path ?? (["Junk", "Spam", "Junk E-mail", "Junk Email"].find((n) => this.store.folder(this.accountId, n)) ?? null);
+  }
+
   /**
-   * INBOX UIDs on the server whose sender matches: SEARCH FROM `token` (a substring match), then each hit is checked
+   * UIDs in `path` on the server whose sender matches: SEARCH FROM `token` (a substring match), then each hit is checked
    * exactly with `match` against the envelope's From address.
    */
-  async inboxUidsFrom(token: string, match: (from: string) => boolean): Promise<number[]> {
+  async folderUidsFrom(path: string, token: string, match: (from: string) => boolean): Promise<number[]> {
     return this.withWorker(async (c) => {
-      const lock = await c.getMailboxLock("INBOX");
+      const lock = await c.getMailboxLock(path);
       try {
         const found = ((await c.search({ from: token }, { uid: true })) || []).slice(-5000);
         if (!found.length) return [];
@@ -645,13 +650,13 @@ export class AccountSync extends EventEmitter {
     });
   }
 
-  /** Move INBOX messages (by UID) to `target`, marked read, creating the folder if needed. Drops them from the cache. */
-  async moveInboxUids(uids: number[], target: string): Promise<void> {
-    if (!uids.length) return;
-    const inbox = this.store.folderBySpecialUse(this.accountId, "\\Inbox") ?? this.store.folder(this.accountId, "INBOX");
+  /** Move messages (by UID) from `path` to `target`, marked read, creating the folder if needed. Drops them from the cache. */
+  async moveUids(path: string, uids: number[], target: string): Promise<void> {
+    if (!uids.length || path === target) return;
+    const source = this.store.folder(this.accountId, path);
     await this.withWorker(async (c) => {
       await this.ensureFolder(c, target);
-      const lock = await c.getMailboxLock("INBOX");
+      const lock = await c.getMailboxLock(path);
       try {
         const set = toSequenceSet([...uids].sort((a, b) => a - b));
         await c.messageFlagsAdd(set, ["\\Seen"], { uid: true });
@@ -661,9 +666,9 @@ export class AccountSync extends EventEmitter {
         lock.release();
       }
     });
-    if (inbox) {
-      const keep = new Set(this.store.localUids(inbox.id).filter((u) => !uids.includes(u)));
-      this.store.removeMissing(inbox.id, keep);
+    if (source) {
+      const keep = new Set(this.store.localUids(source.id).filter((u) => !uids.includes(u)));
+      this.store.removeMissing(source.id, keep);
     }
     this.changed();
   }

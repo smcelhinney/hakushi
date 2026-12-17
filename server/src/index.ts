@@ -24,6 +24,7 @@ const sync = new SyncManager(mailStore, { log: (m) => console.log(m) });
 const drafts = new DraftService(db, mailStore, sync, (m) => console.log(m));
 const blocklist = new BlockList(db, sync, (m) => console.log(m));
 blocklist.markAll(); // hide anything already cached from a blocked sender
+setTimeout(() => blocklist.enforceAll(), 20_000).unref(); // …and move it once accounts are connected
 const webRoot = process.env.WEB_ROOT ?? fileURLToPath(new URL("../../web/dist", import.meta.url));
 const aiSettings = new AiSettings(db, vault);
 const triage = new TriageService(db, aiSettings, (id) => sync.notify(id), (m) => console.log(m));

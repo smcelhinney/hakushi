@@ -120,21 +120,28 @@ export class BlockList {
     return (this.db.prepare("SELECT id FROM accounts").all() as { id: number }[]).map((r) => r.id);
   }
 
-  private inboxRows(accountId: number | null, afterId = 0) {
+  /** Cached mail the blocklist watches: each account's inbox and its spam folder. */
+  private watchedRows(accountId: number | null, afterId = 0) {
     return this.db
       .prepare(
-        `SELECT m.id, m.account_id, m.from_addr, m.blocked FROM messages m JOIN folders f ON f.id = m.folder_id
-         WHERE f.special_use = '\\Inbox' AND m.id > ? ${accountId === null ? "" : "AND m.account_id = ?"}`,
+        `SELECT m.id, m.account_id, m.from_addr, m.blocked, f.special_use FROM messages m JOIN folders f ON f.id = m.folder_id
+         WHERE f.special_use IN ('\\Inbox', '\\Junk') AND m.id > ? ${accountId === null ? "" : "AND m.account_id = ?"}`,
       )
-      .all(...(accountId === null ? [afterId] : [afterId, accountId])) as Array<{ id: number; account_id: number; from_addr: string | null; blocked: number }>;
+      .all(...(accountId === null ? [afterId] : [afterId, accountId])) as Array<{ id: number; account_id: number; from_addr: string | null; blocked: number; special_use: string }>;
+  }
+
+  /** Should this cached message be hidden and moved? Inbox mail always; spam only when the entry sends it elsewhere. */
+  private hides(row: { from_addr: string | null; special_use: string }): boolean {
+    const e = this.match(row.from_addr);
+    return !!e && (row.special_use === "\\Inbox" || e.action !== "junk");
   }
 
   /** Re-evaluate every cached inbox message (after the list changes, and at start-up). */
   markAll() {
     const set = this.db.prepare("UPDATE messages SET blocked = ? WHERE id = ?");
     const tx = this.db.transaction(() => {
-      for (const r of this.inboxRows(null)) {
-        const b = this.match(r.from_addr) ? 1 : 0;
+      for (const r of this.watchedRows(null)) {
+        const b = this.hides(r) ? 1 : 0;
         if (b !== r.blocked) set.run(b, r.id);
         this.watermark.set(r.account_id, Math.max(this.watermark.get(r.account_id) ?? 0, r.id));
       }
@@ -145,16 +152,16 @@ export class BlockList {
   /** Called on every sync change: hide new matching mail now (before triage), and move it shortly. */
   onChanged(accountId: number) {
     if (!this.entries.length) return;
-    const rows = this.inboxRows(accountId, this.watermark.get(accountId) ?? 0);
+    const rows = this.watchedRows(accountId, this.watermark.get(accountId) ?? 0);
     let hits = 0;
     for (const r of rows) {
       this.watermark.set(accountId, Math.max(this.watermark.get(accountId) ?? 0, r.id));
-      if (!r.blocked && this.match(r.from_addr)) {
+      if (!r.blocked && this.hides(r)) {
         this.db.prepare("UPDATE messages SET blocked = 1 WHERE id = ?").run(r.id);
         hits++;
       }
     }
-    const waiting = (this.db.prepare(`SELECT count(*) n FROM messages m JOIN folders f ON f.id = m.folder_id WHERE f.special_use = '\\Inbox' AND m.account_id = ? AND m.blocked = 1`).get(accountId) as { n: number }).n;
+    const waiting = (this.db.prepare(`SELECT count(*) n FROM messages m JOIN folders f ON f.id = m.folder_id WHERE f.special_use IN ('\\Inbox', '\\Junk') AND m.account_id = ? AND m.blocked = 1`).get(accountId) as { n: number }).n;
     if (hits || waiting) this.schedule(accountId, 300);
   }
 
@@ -178,20 +185,23 @@ export class BlockList {
     let moved = 0;
     try {
       const rows = this.db
-        .prepare(`SELECT m.uid, m.from_addr FROM messages m JOIN folders f ON f.id = m.folder_id WHERE f.special_use = '\\Inbox' AND m.account_id = ? AND m.blocked = 1`)
-        .all(accountId) as Array<{ uid: number; from_addr: string | null }>;
-      const byEntry = new Map<number, { entry: BlockEntry; uids: number[] }>();
+        .prepare(`SELECT m.uid, m.from_addr, f.path FROM messages m JOIN folders f ON f.id = m.folder_id WHERE f.special_use IN ('\\Inbox', '\\Junk') AND m.account_id = ? AND m.blocked = 1`)
+        .all(accountId) as Array<{ uid: number; from_addr: string | null; path: string }>;
+      // Group by source folder and entry: one MOVE per (folder, destination).
+      const groups = new Map<string, { entry: BlockEntry; path: string; uids: number[] }>();
       for (const r of rows) {
         const e = this.match(r.from_addr);
         if (!e) continue;
-        byEntry.set(e.id, { entry: e, uids: [...(byEntry.get(e.id)?.uids ?? []), r.uid] });
+        const key = `${r.path}\u0000${e.id}`;
+        groups.set(key, { entry: e, path: r.path, uids: [...(groups.get(key)?.uids ?? []), r.uid] });
       }
-      for (const { entry, uids } of byEntry.values()) {
+      for (const { entry, path, uids } of groups.values()) {
         const target = s.blockTarget(entry.action);
-        await s.moveInboxUids(uids, target);
+        if (path === target) continue;
+        await s.moveUids(path, uids, target);
         this.hit(entry.id, uids.length);
         moved += uids.length;
-        this.log(`[account ${accountId}] blocked ${uids.length} message(s) from ${entry.pattern} → ${target}`);
+        this.log(`[account ${accountId}] blocked ${uids.length} message(s) from ${entry.pattern}: ${path} → ${target}`);
       }
     } catch (err) {
       this.log(`[account ${accountId}] moving blocked mail failed (kept hidden, will retry): ${(err as Error).message}`);
@@ -207,32 +217,44 @@ export class BlockList {
   }
 
   /** How much inbox mail on the servers (not only the cache) already matches. */
-  async preview(entry: Pick<BlockEntry, "pattern" | "kind">): Promise<Array<{ accountId: number; count: number }>> {
-    const out: Array<{ accountId: number; count: number }> = [];
+  async preview(entry: Pick<BlockEntry, "pattern" | "kind">): Promise<Array<{ accountId: number; inbox: number; junk: number }>> {
+    const out: Array<{ accountId: number; inbox: number; junk: number }> = [];
+    const match = (from: string) => entryMatches(entry, from);
     for (const accountId of this.accountIds()) {
       const s = this.sync.get(accountId);
       if (!s) continue;
-      const uids = await s.inboxUidsFrom(searchTokenFor(entry), (from) => entryMatches(entry, from)).catch(() => []);
-      out.push({ accountId, count: uids.length });
+      const inbox = await s.folderUidsFrom("INBOX", searchTokenFor(entry), match).catch(() => []);
+      const junkPath = s.junkPath();
+      const junk = junkPath ? await s.folderUidsFrom(junkPath, searchTokenFor(entry), match).catch(() => []) : [];
+      out.push({ accountId, inbox: inbox.length, junk: junk.length });
     }
     return out;
   }
 
-  /** Move inbox mail already on the servers that matches this entry (older than the cache too). */
+  /**
+   * Move mail already on the servers that matches this entry (older than the cache too): from each inbox, and from
+   * the spam folder unless the entry's destination is the spam folder itself.
+   */
   async applyExisting(entry: BlockEntry): Promise<number> {
     let total = 0;
+    const match = (from: string) => entryMatches(entry, from);
     for (const accountId of this.accountIds()) {
       const s = this.sync.get(accountId);
       if (!s) continue;
-      try {
-        const uids = await s.inboxUidsFrom(searchTokenFor(entry), (from) => entryMatches(entry, from));
-        if (!uids.length) continue;
-        await s.moveInboxUids(uids, s.blockTarget(entry.action));
-        this.hit(entry.id, uids.length);
-        total += uids.length;
-        this.log(`[account ${accountId}] moved ${uids.length} existing message(s) from ${entry.pattern}`);
-      } catch (err) {
-        this.log(`[account ${accountId}] moving existing mail from ${entry.pattern} failed: ${(err as Error).message}`);
+      const target = s.blockTarget(entry.action);
+      const junkPath = s.junkPath();
+      const sources = ["INBOX", ...(entry.action !== "junk" && junkPath ? [junkPath] : [])].filter((p) => p !== target);
+      for (const path of sources) {
+        try {
+          const uids = await s.folderUidsFrom(path, searchTokenFor(entry), match);
+          if (!uids.length) continue;
+          await s.moveUids(path, uids, target);
+          this.hit(entry.id, uids.length);
+          total += uids.length;
+          this.log(`[account ${accountId}] moved ${uids.length} existing message(s) from ${entry.pattern}: ${path} → ${target}`);
+        } catch (err) {
+          this.log(`[account ${accountId}] moving existing mail from ${entry.pattern} (${path}) failed: ${(err as Error).message}`);
+        }
       }
     }
     return total;

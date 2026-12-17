@@ -27,10 +27,11 @@ cookie writes also need `X-UI: 1`). `GET /api/events` is a Server-Sent Events st
 - `POST /api/messages/:id/unsubscribe` (one-click, public https only) · `POST /api/messages/:id/unsubscribe/requested` · `GET/POST/DELETE /api/images/allowed`
 
 ## Blocked senders
-One list for every account. Hakushi enforces it: matching inbox mail is hidden at once (and kept away from AI), then moved
-on the server to the account's Junk, Trash or Archive folder (created if missing).
+One list for every account. Hakushi enforces it: matching mail in the inbox (and in the spam folder when the destination is
+Trash or Archive) is hidden at once (and kept away from AI), then moved on the server to the account's Junk, Trash or Archive
+folder (created if missing).
 - `GET /api/blocklist` → `{entries: [{id, pattern, kind: address|domain, action: junk|trash|archive, hits, lastHitAt, createdAt}]}`
-- `GET /api/blocklist/preview?sender=&kind=address|domain` → `{pattern, kind, sharedProvider, existing, perAccount}` (counts matching inbox mail on the servers; 400 for your own address or domain)
+- `GET /api/blocklist/preview?sender=&kind=address|domain` → `{pattern, kind, sharedProvider, existing, existingJunk, perAccount}` (matching mail on the servers in inboxes and in spam folders; 400 for your own address or domain)
 - `POST /api/blocklist` `{sender, kind, action, moveExisting}` → `{entry, moved}` · `POST /api/blocklist/many` `{senders[], action, moveExisting}` (exact addresses)
 - `DELETE /api/blocklist/:id` (mail already moved stays where it is)
 

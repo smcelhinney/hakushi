@@ -57,7 +57,7 @@ export type MessageDetail = MessageItem & {
 export type BlockKind = "address" | "domain";
 export type BlockAction = "junk" | "trash" | "archive";
 export type BlockEntry = { id: number; pattern: string; kind: BlockKind; action: BlockAction; hits: number; lastHitAt: string | null; createdAt: string };
-export type BlockPreview = { pattern: string; kind: BlockKind; sharedProvider: boolean; existing: number; perAccount: Array<{ accountId: number; count: number }> };
+export type BlockPreview = { pattern: string; kind: BlockKind; sharedProvider: boolean; existing: number; existingJunk: number; perAccount: Array<{ accountId: number; inbox: number; junk: number }> };
 export type Attachment = { part: string; filename: string; mime: string; size: number };
 /** Download URL for an attachment; `preview` shows images and PDFs in the browser instead. */
 export const attachmentUrl = (messageId: number, part: string, preview = false) =>

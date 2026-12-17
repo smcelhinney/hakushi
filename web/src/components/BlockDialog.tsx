@@ -75,7 +75,7 @@ export function BlockDialog({ request, onClose, onDone }: { request: BlockReques
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close" disabled={busy}><IconClose /></button>
         </header>
         <div className="ev-form">
-          <p className="muted small">Applies to every account. Hakushi moves their mail as it arrives, so another mail app may show it for a few seconds.</p>
+          <p className="muted small">Applies to every account, to their mail in your inboxes and, when it goes to Trash or Archive, in Spam too. Hakushi moves it as it arrives, so another mail app may show it for a few seconds.</p>
           {single ? (
             <fieldset className="block-scope">
               <legend className="sr-only">What to block</legend>
@@ -104,8 +104,13 @@ export function BlockDialog({ request, onClose, onDone }: { request: BlockReques
           <label className="check">
             <input type="checkbox" checked={moveExisting} onChange={(e) => setMoveExisting(e.target.checked)} />
             <span>
-              Also move what's already in your inboxes
-              {single && (preview ? <span className="muted"> ({preview.existing} found)</span> : !previewError && <span className="muted"> (checking…)</span>)}
+              Also move what's already there
+              {single &&
+                (preview ? (
+                  <span className="muted"> ({preview.existing + (action === "junk" ? 0 : preview.existingJunk)} found{action !== "junk" && preview.existingJunk ? `, ${preview.existingJunk} in Spam` : ""})</span>
+                ) : (
+                  !previewError && <span className="muted"> (checking…)</span>
+                ))}
             </span>
           </label>
           {single?.isNewsletter && (

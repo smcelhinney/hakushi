@@ -58,8 +58,9 @@ Block from a message (**Block sender** in the reader toolbar), from a multi-sele
 **Settings → Blocked senders**. One list covers every account:
 - Block one address, or everyone at a domain (subdomains included; `+tags` are ignored). Your own addresses and
   domains can't be blocked; shared providers such as gmail.com get a warning.
-- Their mail goes to Junk (default), Trash or Archive, marked read, and is never sent to the AI. Optionally move what's
-  already in your inboxes too.
+- Their mail goes to Junk (default), Trash or Archive, marked read, and is never sent to the AI. This covers their mail in
+  your inboxes and, when the destination is Trash or Archive, in each account's Spam/Junk folder too. Optionally move what's
+  already there as well.
 - Hakushi enforces the list while it runs (IMAP has no portable server-side filters), so another mail app may show a
   blocked message for a few seconds before it's moved.
 

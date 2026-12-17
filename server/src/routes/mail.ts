@@ -210,7 +210,7 @@ export function mailRoutes(deps: { db: DB; store: MailStore; sync: SyncControl }
     }
     const page = pageClause(q.data.before);
     const rows = db
-      .prepare(`${LIST_SELECT} WHERE m.folder_id = ? ${page.sql} ORDER BY m.date DESC, m.id DESC LIMIT ?`)
+      .prepare(`${LIST_SELECT} WHERE m.folder_id = ? AND COALESCE(m.blocked, 0) = 0 ${page.sql} ORDER BY m.date DESC, m.id DESC LIMIT ?`)
       .all(folder.id, ...page.args, q.data.limit) as ListRow[];
     return c.json(withCursor(rows.map(toItem), q.data.limit));
   });
