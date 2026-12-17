@@ -494,6 +494,9 @@ label.check { padding-bottom: 0; }
 .home-screen { position: relative; overflow-y: auto; min-height: 0; background: var(--bg-reader); overscroll-behavior: contain; display: flex; isolation: isolate; }
 /* margin: auto centres both ways when there's room and falls back to the top (no clipping) when there isn't. */
 .today-inner { position: relative; z-index: 1; width: min(1040px, 100%); margin: 0 auto; padding: max(32px, 12vh) 28px 56px; /* top-anchored: loading never shifts the header */ display: flex; flex-direction: column; gap: 14px; }
+/* Size to content, never to the window: a stretched column squeezes its cards (the mail cards clip, so they collapse). */
+.today-inner { align-self: flex-start; }
+.today-inner > * { flex-shrink: 0; }
 .today-header { display: flex; align-items: center; gap: 10px; }
 .today-header h1 { margin: 0 0 2px; font-size: 34px; letter-spacing: -0.01em; } /* same size with or without a photo, so nothing shifts when it loads */
 .card { background: var(--bg-list); border: 1px solid var(--border); border-radius: 12px; }
