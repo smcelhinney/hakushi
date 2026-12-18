@@ -3,6 +3,7 @@ import DOMPurify from "dompurify";
 export type RenderedEmail = { srcdoc: string; blockedImages: number };
 
 const BASE_CSS = `
+  :root{color-scheme:light!important}
   html,body{margin:0;background:#fff;color:#1f2328}
   body{padding:20px;font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;word-wrap:break-word;overflow-wrap:anywhere}
   img{max-width:100%;height:auto}
@@ -22,9 +23,17 @@ function textToHtml(text: string): string {
 /**
  * Make an email's own stylesheet safe to put back in a `<style>` element: no HTML comment wrappers,
  * nothing that could close the tag, no @import, and no remote url() unless remote content is allowed.
+ *
+ * Dark-mode rules are switched off: we always render emails on a light background (BASE_CSS), and
+ * `@media (prefers-color-scheme: dark)` rules (which fire when the OS is dark) usually turn text white
+ * because the email expects a dark page behind it. An unknown value makes the media query never match.
  */
 export function cleanCss(css: string, allowRemote: boolean): string {
-  let out = css.replace(/<!--|-->/g, "").replace(/</g, "\\3c ").replace(/@import[^;]*;?/gi, "");
+  let out = css
+    .replace(/<!--|-->/g, "")
+    .replace(/</g, "\\3c ")
+    .replace(/@import[^;]*;?/gi, "")
+    .replace(/prefers-color-scheme\s*:\s*dark/gi, "prefers-color-scheme:x-light-only");
   if (!allowRemote) out = out.replace(/url\([^)]*\)/gi, "none");
   return out;
 }

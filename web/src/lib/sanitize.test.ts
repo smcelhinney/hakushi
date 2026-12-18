@@ -88,6 +88,14 @@ describe("cleanCss", () => {
     expect(cleanCss(`@IMPORT 'x.css';p{}`, true)).toBe("p{}");
   });
 
+  it("switches off dark-mode media queries", () => {
+    const css = "a{color:#000} @media (prefers-color-scheme: dark){a{color:#fff!important}} @media screen and (PREFERS-COLOR-SCHEME:dark){p{}}";
+    const out = cleanCss(css, true);
+    expect(out).not.toMatch(/prefers-color-scheme\s*:\s*dark/i);
+    expect(out).toContain("@media (prefers-color-scheme:x-light-only){a{color:#fff!important}}");
+    expect(cleanCss("@media (prefers-color-scheme: light){a{}}", true)).toBe("@media (prefers-color-scheme: light){a{}}");
+  });
+
   it("replaces url() with none only when remote content is blocked", () => {
     expect(cleanCss("a{background:url(https://x/y.png)}", false)).toBe("a{background:none}");
     expect(cleanCss("a{background:url(https://x/y.png)}", true)).toBe("a{background:url(https://x/y.png)}");
@@ -133,5 +141,24 @@ describe("renderEmail remote images and forbidden tags", () => {
     const pre = parse(srcdoc).querySelector("pre.plain");
     expect(pre?.textContent).toBe("see https://example.com <now>");
     expect(pre?.querySelector("a")?.getAttribute("href")).toBe("https://example.com");
+  });
+});
+
+describe("renderEmail colour scheme", () => {
+  /** Light by default, white text in dark mode: the Revolut Business pattern that rendered white on white. */
+  const ADAPTIVE = `<html><head><style>:root{color-scheme:light dark}
+@media (prefers-color-scheme: dark){ h1{color:#ffffff!important} }</style></head>
+<body><h1 style="color:#191C1F">Confirm login</h1></body></html>`;
+
+  it("keeps the email's dark-mode rules from matching", () => {
+    const doc = parse(html(ADAPTIVE).srcdoc);
+    const css = [...doc.querySelectorAll("style")].map((s) => s.textContent).join("\n");
+    expect(css).not.toMatch(/prefers-color-scheme\s*:\s*dark/i);
+    expect(css).toContain("h1{color:#ffffff!important}");
+  });
+
+  it("forces a light colour scheme over the email's own", () => {
+    const doc = parse(html(ADAPTIVE).srcdoc);
+    expect(doc.querySelector("head style")?.textContent).toContain(":root{color-scheme:light!important}");
   });
 });
