@@ -7,7 +7,7 @@
 
 **白紙 · hakushi**: a blank sheet, a clean slate. **[usehakushi.com](https://usehakushi.com)**
 
-**Status:** Working and in daily use. Possible next steps: outgoing attachments, an Electron wrapper.
+**Status:** Working and in daily use. A desktop app (Electron) is in `desktop/`. Possible next step: outgoing attachments.
 
 A small, self-hosted, Spark-style mail and calendar hub for one person.
 
@@ -89,6 +89,7 @@ Open `http://<server-ip>:8787`, sign in with `OWNER_TOKEN` from `.env`, and add 
 - [Configuration](docs/CONFIGURATION.md): accounts, calendars, AI, Home screen and privacy
 - [MCP setup](docs/MCP.md): connecting Claude.ai, ChatGPT and Claude Code; tools and security
 - [API reference](docs/API.md): the REST API the UI uses
+- [Desktop app](docs/DESKTOP.md): the Electron app for macOS, Windows and Linux
 - [Contributing](CONTRIBUTING.md): dev setup, tests, demo data
 - [Design notes](PLAN.md): the original plan
 - Brand: logos in [`brand/`](brand), outlined from Zen Maru Gothic and Outfit (SIL OFL)

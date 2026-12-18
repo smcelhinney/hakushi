@@ -1,0 +1,53 @@
+name: Desktop app
+
+on:
+  push:
+    branches: [main]
+    paths: ["desktop/**", ".github/workflows/desktop.yml"]
+  pull_request:
+    paths: ["desktop/**", ".github/workflows/desktop.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - run: npm test
+      # Unsigned builds: macOS will ask you to allow the app the first time (see docs/DESKTOP.md).
+      - run: npm run dist
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          # The Mac app is ad-hoc signed (no certificate). Without this, electron-builder skips signing on
+          # pull requests, and Apple silicon then reports the app as "damaged".
+          CSC_FOR_PULL_REQUEST: "true"
+      - name: Check the Mac app is signed
+        if: runner.os == 'macOS'
+        run: |
+          codesign --verify --deep --strict --verbose=2 release/mac-arm64/Hakushi.app
+          codesign -dv release/mac-arm64/Hakushi.app 2>&1 | grep -E "Signature|Identifier|Format"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hakushi-desktop-${{ matrix.os }}
+          path: |
+            desktop/release/*.dmg
+            desktop/release/*.exe
+            desktop/release/*.AppImage
+          if-no-files-found: error
+          retention-days: 14

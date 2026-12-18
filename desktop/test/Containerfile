@@ -1,0 +1,6 @@
+# A Linux desktop in a box for the end-to-end test: Node, Xvfb and the libraries Electron needs.
+FROM docker.io/library/node:22-bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      xvfb xauth libgtk-3-0 libnss3 libgbm1 libasound2 libxss1 libxtst6 libdrm2 libatk-bridge2.0-0 libcups2 ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
