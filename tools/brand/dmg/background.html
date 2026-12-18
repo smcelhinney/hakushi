@@ -1,0 +1,30 @@
+<!doctype html><meta charset="utf-8">
+<style>
+@font-face { font-family: Outfit; font-weight: 300; src: url(../../../desktop/static/fonts/outfit-latin-300-normal.woff2); }
+@font-face { font-family: Outfit; font-weight: 400; src: url(../../../desktop/static/fonts/outfit-latin-400-normal.woff2); }
+html, body { margin: 0; }
+.win { position: relative; width: 660px; height: 400px; overflow: hidden; background: #F6F1E7; font-family: Outfit, sans-serif; }
+/* Crop of the print: Fuji, the bay and the crest of the wave. */
+.art { position: absolute; left: -97.2px; top: -431.2px; width: 848.2px; filter: saturate(0.85); }
+.fade { position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(246,241,231,.90) 0%, rgba(246,241,231,.74) 40%, rgba(246,241,231,.70) 62%, rgba(246,241,231,.86) 100%); }
+.arrow { position: absolute; left: 270px; top: 168px; width: 120px; height: 44px; }
+.cap { position: absolute; left: 0; right: 0; top: 318px; text-align: center; font-size: 13px; font-weight: 400; letter-spacing: .16em; text-transform: uppercase; color: #6B655C; }
+.credit { position: absolute; right: 14px; bottom: 10px; font-size: 9.5px; font-weight: 300; color: #8A8378; letter-spacing: .02em; }
+.mock { position: absolute; top: 134px; width: 112px; text-align: center; font: 400 13px -apple-system, sans-serif; color: #1E1C1A; }
+.mock img, .mock .folder { width: 112px; height: 112px; display: block; }
+.folder { border-radius: 14px; background: linear-gradient(#7cc4f4, #4aa3e6); }
+</style>
+<div class="win">
+  <img class="art" src="satta.jpg">
+  <div class="fade"></div>
+  <svg class="arrow" viewBox="0 0 120 44" fill="none" stroke="#3D3832" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity=".75">
+    <path d="M6 24 C 36 10, 78 10, 110 22"/><path d="M98 13 L110 22 L97 29"/>
+  </svg>
+  <div class="cap">Drag Hakushi to Applications</div>
+  <div class="credit">Hiroshige, The Sea off Satta, 1858</div>
+  <div id="mocks"></div>
+</div>
+<script>
+if (location.hash === "#mock") document.getElementById("mocks").innerHTML =
+  '<div class="mock" style="left:124px"><img src="../../../desktop/build/icon.png">Hakushi</div><div class="mock" style="left:424px"><div class="folder"></div>Applications</div>';
+</script>

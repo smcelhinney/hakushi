@@ -80,3 +80,5 @@ through onboarding, a wrong key, signing in, blocked navigation, signing back in
 relaunching and signing out.
 
 The app icon is rendered from `brand/hakushi-icon.svg` by `tools/brand/make-app-icon.mjs`.
+The installer window's background is Hiroshige's *The Sea off Satta in Suruga Province* (1858, public domain),
+faded into the Hakushi paper colour by `tools/brand/dmg/render.mjs`.

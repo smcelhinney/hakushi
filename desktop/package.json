@@ -47,6 +47,28 @@
       "identity": "-",
       "hardenedRuntime": false
     },
+    "dmg": {
+      "title": "Hakushi",
+      "background": "build/background.png",
+      "iconSize": 112,
+      "window": {
+        "width": 660,
+        "height": 400
+      },
+      "contents": [
+        {
+          "x": 180,
+          "y": 190,
+          "type": "file"
+        },
+        {
+          "x": 480,
+          "y": 190,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
+    },
     "win": {
       "target": [
         {
