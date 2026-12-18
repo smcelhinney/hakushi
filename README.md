@@ -7,7 +7,7 @@
 
 **白紙 · hakushi**: a blank sheet, a clean slate. **[usehakushi.com](https://usehakushi.com)**
 
-**Status:** Working and in daily use. In progress: more mail providers (#2: presets in PR #11, Microsoft 365 OAuth2 next).
+**Status:** Working and in daily use. Possible next steps: outgoing attachments.
 
 A small, self-hosted, Spark-style mail and calendar hub for one person.
 
