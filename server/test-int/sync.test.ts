@@ -271,4 +271,48 @@ describe("mail sync against Dovecot", () => {
     expect(page.headers.get("x-content-type-options")).toBe("nosniff");
     expect((await get(`/api/messages/${item.id}/attachments/9`)).status).toBe(404);
   });
+
+  it("blocks a sender across the account: existing inbox mail and new mail go to Junk", async () => {
+    await admin.append("INBOX", mail({ from: "Deals <deals+winter@spammy.test>", subject: "Block me 1", body: "x" }));
+    await admin.append("INBOX", mail({ from: "Deals <deals@spammy.test>", subject: "Block me 2", body: "x" }));
+    await admin.append("INBOX", mail({ from: "Friend <friend@spammy.test>", subject: "Keep me", body: "x" }));
+    const inbox = async () => (await api("GET", "/api/inbox?all=1&limit=200")).json.items.map((i: any) => i.subject);
+    await until(async () => (await inbox()).includes("Block me 2"), "seed synced");
+    const preview = await api("GET", "/api/blocklist/preview?sender=Deals%20%3Cdeals%2Bx%40spammy.test%3E&kind=address");
+    expect(preview.json).toMatchObject({ pattern: "deals@spammy.test", existing: 2, sharedProvider: false });
+    const r = await api("POST", "/api/blocklist", { sender: "deals@spammy.test", kind: "address", action: "junk", moveExisting: true });
+    expect(r.status).toBe(201);
+    expect(r.json.moved).toBe(2);
+    const now = await inbox();
+    expect(now).not.toContain("Block me 1");
+    expect(now).toContain("Keep me");
+    // New mail from the blocked sender is hidden and moved by itself.
+    await admin.append("INBOX", mail({ from: "deals@spammy.test", subject: "Block me 3", body: "x" }));
+    await admin.mailboxOpen("Sent");
+    await until(async () => (await admin.status("Junk", { messages: true })).messages === 3, "new blocked mail moved to Junk");
+    expect(await inbox()).not.toContain("Block me 3");
+    expect((await admin.status("INBOX", { messages: true, unseen: true })).messages).toBeGreaterThan(0);
+    const list = (await api("GET", "/api/blocklist")).json.entries;
+    expect(list[0]).toMatchObject({ pattern: "deals@spammy.test", hits: 3 });
+    expect((await api("DELETE", `/api/blocklist/${list[0].id}`)).status).toBe(200);
+  });
+
+  it("blocking to Trash also clears the sender's mail out of Spam", async () => {
+    await admin.mailboxCreate("Junk").catch(() => {});
+    await admin.append("Junk", mail({ from: "Pharma <pills@spamhaus-like.test>", subject: "Spam to trash 1", body: "x" }));
+    await admin.append("Junk", mail({ from: "Pharma <pills@spamhaus-like.test>", subject: "Spam to trash 2", body: "x" }));
+    await admin.append("Junk", mail({ from: "Other <other@spamhaus-like.test>", subject: "Other spam", body: "x" }));
+    await api("POST", "/api/accounts/1/sync");
+    const preview = (await api("GET", "/api/blocklist/preview?sender=pills%40spamhaus-like.test&kind=address")).json;
+    expect(preview).toMatchObject({ existing: 0, existingJunk: 2 });
+    const r = await api("POST", "/api/blocklist", { sender: "pills@spamhaus-like.test", kind: "address", action: "trash", moveExisting: true });
+    expect(r.json.moved).toBe(2);
+    await admin.mailboxOpen("INBOX");
+    expect((await admin.status("Junk", { messages: true })).messages).toBe(4); // 3 from the earlier block test + "Other spam"
+    const trash = await admin.mailboxOpen("Trash");
+    const subjects = (await admin.fetchAll("1:*", { envelope: true })).map((m) => m.envelope?.subject);
+    expect(subjects).toEqual(expect.arrayContaining(["Spam to trash 1", "Spam to trash 2"]));
+    expect(trash.exists).toBeGreaterThanOrEqual(2);
+    await admin.mailboxOpen("INBOX");
+  });
 });

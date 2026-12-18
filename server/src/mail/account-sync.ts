@@ -614,6 +614,72 @@ export class AccountSync extends EventEmitter {
     return n;
   }
 
+  /** Where blocked mail goes in this account: its Junk (spam), Trash or Archive folder (created if missing). */
+  blockTarget(action: "junk" | "trash" | "archive"): string {
+    if (action === "archive") return this.archivePath();
+    const named = (...names: string[]) =>
+      names.map((n) => (this.store.folder(this.accountId, n) ? n : null)).find(Boolean) ?? null;
+    if (action === "trash") return this.store.folderBySpecialUse(this.accountId, "\\Trash")?.path ?? named("Trash", "Deleted Items", "Deleted Messages") ?? "Trash";
+    return this.store.folderBySpecialUse(this.accountId, "\\Junk")?.path ?? named("Junk", "Spam", "Junk E-mail", "Junk Email") ?? "Junk";
+  }
+
+  /** This account's spam folder, if it has one (special-use \\Junk, else a commonly named folder). */
+  junkPath(): string | null {
+    return this.store.folderBySpecialUse(this.accountId, "\\Junk")?.path ?? (["Junk", "Spam", "Junk E-mail", "Junk Email"].find((n) => this.store.folder(this.accountId, n)) ?? null);
+  }
+
+  /**
+   * UIDs in `path` on the server whose sender matches: SEARCH FROM `token` (a substring match), then each hit is checked
+   * exactly with `match` against the envelope's From address.
+   */
+  async folderUidsFrom(path: string, token: string, match: (from: string) => boolean): Promise<number[]> {
+    return this.withWorker(async (c) => {
+      const lock = await c.getMailboxLock(path);
+      try {
+        const found = ((await c.search({ from: token }, { uid: true })) || []).slice(-5000);
+        if (!found.length) return [];
+        const out: number[] = [];
+        for await (const m of c.fetch(toSequenceSet(found), { uid: true, envelope: true }, { uid: true })) {
+          const from = m.envelope?.from?.[0]?.address;
+          if (from && match(from)) out.push(m.uid);
+        }
+        return out;
+      } finally {
+        lock.release();
+      }
+    });
+  }
+
+  /** Move messages (by UID) from `path` to `target`, marked read, creating the folder if needed. Drops them from the cache. */
+  async moveUids(path: string, uids: number[], target: string): Promise<void> {
+    if (!uids.length || path === target) return;
+    const source = this.store.folder(this.accountId, path);
+    await this.withWorker(async (c) => {
+      await this.ensureFolder(c, target);
+      const lock = await c.getMailboxLock(path);
+      try {
+        const set = toSequenceSet([...uids].sort((a, b) => a - b));
+        await c.messageFlagsAdd(set, ["\\Seen"], { uid: true });
+        const res = await c.messageMove(set, target, { uid: true });
+        if (!res) throw new Error("move failed");
+      } finally {
+        lock.release();
+      }
+    });
+    if (source) {
+      const keep = new Set(this.store.localUids(source.id).filter((u) => !uids.includes(u)));
+      this.store.removeMissing(source.id, keep);
+    }
+    this.changed();
+  }
+
+  private async ensureFolder(c: ImapFlow, target: string) {
+    if (this.store.folder(this.accountId, target)) return;
+    await c.mailboxCreate(target).catch(() => {}); // may already exist but be unlisted
+    const list = await c.list();
+    this.store.syncFolderList(this.accountId, list.map((f) => ({ path: f.path, name: f.name, specialUse: f.specialUse, flags: f.flags })));
+  }
+
   private async moveMany(messageIds: number[], target: string, create: boolean): Promise<number> {
     const bySource = new Map<string, { uid: number; id: number }[]>();
     for (const id of messageIds) {
@@ -625,14 +691,7 @@ export class AccountSync extends EventEmitter {
     if (!bySource.size) return 0;
     let moved = 0;
     await this.withWorker(async (c) => {
-      if (create && !this.store.folder(this.accountId, target)) {
-        await c.mailboxCreate(target).catch(() => {}); // may already exist but be unlisted
-        const list = await c.list();
-        this.store.syncFolderList(
-          this.accountId,
-          list.map((f) => ({ path: f.path, name: f.name, specialUse: f.specialUse, flags: f.flags })),
-        );
-      }
+      if (create) await this.ensureFolder(c, target);
       for (const [path, msgs] of bySource) {
         const lock = await c.getMailboxLock(path);
         try {

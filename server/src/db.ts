@@ -236,6 +236,19 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE messages ADD COLUMN attachments_json TEXT;
   `,
+  // 13: blocked senders (one list for every account). messages.blocked hides matching inbox mail until it's moved.
+  `
+  CREATE TABLE blocked_senders (
+    id          INTEGER PRIMARY KEY,
+    pattern     TEXT NOT NULL UNIQUE,     -- a normalised address, or a domain
+    kind        TEXT NOT NULL,            -- address | domain
+    action      TEXT NOT NULL,            -- junk | trash | archive
+    hits        INTEGER NOT NULL DEFAULT 0,
+    last_hit_at TEXT,
+    created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  ALTER TABLE messages ADD COLUMN blocked INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 export function migrate(db: DB): void {

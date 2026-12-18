@@ -147,14 +147,14 @@ export function mailRoutes(deps: { db: DB; store: MailStore; sync: SyncControl }
     if (!q.success) return c.json({ error: "invalid", issues: q.error.issues }, 400);
     const { limit, before, all, account, tab } = q.data;
     const page = pageClause(before);
-    const base = `f.special_use = '\\Inbox' ${all === "1" ? "" : "AND m.seen = 0"} ${account ? "AND m.account_id = ?" : ""}`;
+    const base = `f.special_use = '\\Inbox' AND COALESCE(m.blocked, 0) = 0 ${all === "1" ? "" : "AND m.seen = 0"} ${account ? "AND m.account_id = ?" : ""}`;
     const baseArgs = account ? [account] : [];
     const rows = db
       .prepare(`${LIST_SELECT} WHERE ${base} AND ${TABS[tab]} ${page.sql} ORDER BY m.date DESC, m.id DESC LIMIT ?`)
       .all(...baseArgs, ...page.args, limit) as ListRow[];
     const unread = (
       db
-        .prepare(`SELECT count(*) n FROM messages m JOIN folders f ON f.id = m.folder_id WHERE f.special_use = '\\Inbox' AND m.seen = 0`)
+        .prepare(`SELECT count(*) n FROM messages m JOIN folders f ON f.id = m.folder_id WHERE f.special_use = '\\Inbox' AND COALESCE(m.blocked, 0) = 0 AND m.seen = 0`)
         .get() as { n: number }
     ).n;
     const counts = db
@@ -175,7 +175,7 @@ export function mailRoutes(deps: { db: DB; store: MailStore; sync: SyncControl }
       email: string;
       colour: string | null;
     }[];
-    const localUnread = db.prepare("SELECT folder_id, count(*) n FROM messages WHERE seen = 0 GROUP BY folder_id").all() as {
+    const localUnread = db.prepare("SELECT folder_id, count(*) n FROM messages WHERE seen = 0 AND blocked = 0 GROUP BY folder_id").all() as {
       folder_id: number;
       n: number;
     }[];
@@ -210,7 +210,7 @@ export function mailRoutes(deps: { db: DB; store: MailStore; sync: SyncControl }
     }
     const page = pageClause(q.data.before);
     const rows = db
-      .prepare(`${LIST_SELECT} WHERE m.folder_id = ? ${page.sql} ORDER BY m.date DESC, m.id DESC LIMIT ?`)
+      .prepare(`${LIST_SELECT} WHERE m.folder_id = ? AND COALESCE(m.blocked, 0) = 0 ${page.sql} ORDER BY m.date DESC, m.id DESC LIMIT ?`)
       .all(folder.id, ...page.args, q.data.limit) as ListRow[];
     return c.json(withCursor(rows.map(toItem), q.data.limit));
   });

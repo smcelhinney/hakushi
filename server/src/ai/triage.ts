@@ -123,7 +123,7 @@ export class TriageService {
       .prepare(
         `SELECT m.id, m.account_id, m.from_name, m.from_addr, m.to_addrs, m.subject, m.date, m.preview, m.list_unsubscribe
          FROM messages m JOIN folders f ON f.id = m.folder_id LEFT JOIN triage t ON t.message_id = m.id
-         WHERE f.special_use = '\\Inbox' AND t.message_id IS NULL AND m.preview_fetched = 1 ${skip}
+         WHERE f.special_use = '\\Inbox' AND COALESCE(m.blocked, 0) = 0 AND t.message_id IS NULL AND m.preview_fetched = 1 ${skip}
          ORDER BY m.date DESC LIMIT ?`,
       )
       .all(limit) as Candidate[];

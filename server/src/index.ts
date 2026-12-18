@@ -9,6 +9,7 @@ import { createApp } from "./app.js";
 import { testImapConnection } from "./imap/test-connection.js";
 import { MailStore } from "./mail/store.js";
 import { DraftService } from "./mail/drafts.js";
+import { BlockList } from "./mail/blocklist.js";
 import { SyncManager } from "./mail/sync-manager.js";
 import { AiSettings } from "./ai/settings.js";
 import { TriageService } from "./ai/triage.js";
@@ -21,6 +22,9 @@ const vault = createVault(config.secretKey);
 const mailStore = new MailStore(db, vault);
 const sync = new SyncManager(mailStore, { log: (m) => console.log(m) });
 const drafts = new DraftService(db, mailStore, sync, (m) => console.log(m));
+const blocklist = new BlockList(db, sync, (m) => console.log(m));
+blocklist.markAll(); // hide anything already cached from a blocked sender
+setTimeout(() => blocklist.enforceAll(), 20_000).unref(); // …and move it once accounts are connected
 const webRoot = process.env.WEB_ROOT ?? fileURLToPath(new URL("../../web/dist", import.meta.url));
 const aiSettings = new AiSettings(db, vault);
 const triage = new TriageService(db, aiSettings, (id) => sync.notify(id), (m) => console.log(m));
@@ -35,7 +39,7 @@ const testCal = async (c: { serverUrl: string; username: string; password: strin
   }
 };
 const app = createApp({
-  db, vault, ownerToken: config.ownerToken, testImap: testImapConnection, sync, webRoot, drafts,
+  db, vault, ownerToken: config.ownerToken, testImap: testImapConnection, sync, webRoot, drafts, blocklist,
   ai: { settings: aiSettings, triage },
   cal: { store: calStore, manager: calendars, test: testCal },
 });
@@ -60,6 +64,7 @@ const shutdown = async () => {
   server.close();
   triage.stop();
   drafts.stop();
+  blocklist.stop();
   stopBackups();
   calendars.stopAll();
   await sync.stopAll();
