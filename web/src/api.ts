@@ -104,7 +104,7 @@ export type Draft = {
 export type SendResult = { ok: true; messageId: string; accepted: string[]; rejected: string[]; savedToSent: boolean };
 
 export type NewAccount = {
-  preset?: "gmail" | "spacemail";
+  preset?: "gmail" | "icloud" | "fastmail" | "yahoo" | "aol" | "spacemail";
   imapHost?: string;
   imapPort?: number;
   imapSecure?: boolean;

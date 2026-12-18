@@ -3,6 +3,39 @@
 Everything is configured in the app under **Settings**. Nothing is hard-coded, and keys are encrypted at rest.
 
 ## Accounts
+Pick a provider in **Settings → Accounts → Add account** and give your address and password. The server tests the login
+before saving anything.
+
+| Provider | IMAP | SMTP | Password |
+|---|---|---|---|
+| Gmail | imap.gmail.com:993 | smtp.gmail.com:465 | [App password](https://myaccount.google.com/apppasswords) (needs 2-Step Verification) |
+| iCloud | imap.mail.me.com:993 | smtp.mail.me.com:587 (STARTTLS) | App-specific password from [account.apple.com](https://account.apple.com) → Sign-In and Security |
+| Fastmail | imap.fastmail.com:993 | smtp.fastmail.com:465 | [App password](https://www.fastmail.help/hc/en-us/articles/360058752854) with IMAP and SMTP access |
+| Yahoo | imap.mail.yahoo.com:993 | smtp.mail.yahoo.com:465 | App password from [Account security](https://login.yahoo.com/account/security) |
+| AOL | imap.aol.com:993 | smtp.aol.com:465 | App password from [Account security](https://login.aol.com/account/security) |
+| Spacemail | mail.spacemail.com:993 | mail.spacemail.com:465 | Your mailbox password |
+| Other IMAP | your server | set under the account's Sending settings | Whatever your server wants |
+
+- **iCloud with a custom domain**: put your custom address in Email and your @icloud.com address in Username.
+  App-specific passwords only sign in with the iCloud address.
+- **Sent mail**: Gmail, Yahoo and AOL file a copy in Sent themselves; for everyone else Hakushi saves the copy over IMAP.
+- **Outlook.com and Microsoft 365** need OAuth2 and aren't supported yet ([#2](https://github.com/smcelhinney/hakushi/issues/2)).
+
+### Proton Mail (via Proton Mail Bridge)
+Proton has no IMAP of its own. [Proton Mail Bridge](https://proton.me/mail/bridge) (paid plans) runs on a machine you
+control and offers IMAP and SMTP. Run it next to the server and add the account as **Other IMAP**:
+1. Install the Bridge on the server, log in (`protonmail-bridge --cli`, then `login`), and run `info` to see its ports
+   (usually IMAP 1143 and SMTP 1025, both STARTTLS) and the **Bridge password**. That is not your Proton password.
+2. The Bridge listens on 127.0.0.1 only, so the container must reach it there: give the service `network_mode: host`
+   in `compose.override.yaml`, or run the Bridge in a container on the same network.
+3. The Bridge's TLS certificate is self-signed. Export it (`cert export` in the CLI, or Settings → Export TLS certificates
+   in the app), copy `cert.pem` to `data/proton-bridge.pem`, add `NODE_EXTRA_CA_CERTS=/data/proton-bridge.pem` to `.env`,
+   and restart.
+4. In Hakushi: **Other IMAP**, host `127.0.0.1`, port 1143, SSL off, the Bridge password. Then under the account's
+   **Sending** settings: host `127.0.0.1`, port 1025, SSL off.
+
+The Bridge must keep running for mail to sync. This setup hasn't been tested end to end yet; reports welcome.
+
 - **Name and colour**: shown in the sidebar and on message rows.
 - **Sending**: SMTP host, port, security (SSL on 465, STARTTLS otherwise) and the name recipients see.
   **Test login** checks the credentials without sending anything.
@@ -11,7 +44,10 @@ Everything is configured in the app under **Settings**. Nothing is hard-coded, a
 
 ## Calendars
 - **Nextcloud**: the server URL is enough (`/remote.php/dav` is added for you).
-- **Any other CalDAV server**: Radicale, Baïkal, Fastmail and others work with their DAV URL.
+- **Any other CalDAV server**: pick **Other CalDAV** and give its DAV URL. Radicale, Baïkal and others work, and so do:
+  - **iCloud**: `https://caldav.icloud.com/`, your Apple ID email as the username and an app-specific password
+    (the same kind as for mail).
+  - **Fastmail**: `https://caldav.fastmail.com/dav/`, your Fastmail address and an app password with CalDAV access.
 - **Read-only calendars**: generated ones such as Nextcloud's birthdays can be shown but not edited.
 - **Per calendar**: toggle each one on or off and pick its colour.
 

@@ -5,8 +5,24 @@ import { DEFAULT_APPEARANCE, EDITABLE_TOKENS, FONTS, effectiveScheme, exportThem
 import { contrast, normHex } from "../lib/color";
 import { IconClose, IconRefresh, IconTrash } from "./Icons";
 
-type Provider = "gmail" | "spacemail" | "other";
-const PROVIDER_LABEL: Record<Provider, string> = { gmail: "Gmail", spacemail: "Spacemail", other: "Other IMAP" };
+type Provider = NonNullable<NewAccount["preset"]> | "other";
+const PROVIDER_LABEL: Record<Provider, string> = {
+  gmail: "Gmail", icloud: "iCloud", fastmail: "Fastmail", yahoo: "Yahoo", aol: "AOL", spacemail: "Spacemail", other: "Other IMAP",
+};
+const ext = (href: string, text: string) => <a href={href} target="_blank" rel="noreferrer">{text}</a>;
+/** Where to get the password each provider wants. */
+const PASSWORD_HINT: Partial<Record<Provider, React.ReactNode>> = {
+  gmail: <>Gmail needs an {ext("https://myaccount.google.com/apppasswords", "app password")} (2-Step Verification must be on).</>,
+  icloud: <>Use an app-specific password: {ext("https://account.apple.com", "account.apple.com")} → Sign-In and Security → App-Specific Passwords (two-factor authentication must be on).</>,
+  fastmail: <>Use an app password with IMAP and SMTP access: Fastmail → Settings → Privacy &amp; Security → {ext("https://www.fastmail.help/hc/en-us/articles/360058752854", "App passwords")}.</>,
+  yahoo: <>Use an app password: {ext("https://login.yahoo.com/account/security", "Yahoo account security")} → Generate app password.</>,
+  aol: <>Use an app password: {ext("https://login.aol.com/account/security", "AOL account security")} → Generate app password.</>,
+};
+/** Providers whose login can differ from the address you send as. */
+const USERNAME_HINT: Partial<Record<Provider, string>> = {
+  icloud: "Only for a custom domain: sign in with your @icloud.com address.",
+  other: "Leave empty to use the email address.",
+};
 
 export type SettingsTab = "accounts" | "calendars" | "ai" | "today" | "appearance" | "blocked" | "mcp" | "about";
 
@@ -100,6 +116,7 @@ function AddAccount({ onAdded }: { onAdded: () => void }) {
   const [email, setEmail] = useState("");
   const [label, setLabel] = useState("");
   const [password, setPassword] = useState("");
+  const [username, setUsername] = useState("");
   const [host, setHost] = useState("");
   const [port, setPort] = useState("993");
   const [ssl, setSsl] = useState(true);
@@ -114,12 +131,13 @@ function AddAccount({ onAdded }: { onAdded: () => void }) {
     const body: NewAccount = {
       email: email.trim(),
       password,
+      ...(username.trim() && provider in USERNAME_HINT ? { username: username.trim() } : {}),
       name: base.includes(email.trim()) ? base : `${base} (${email.trim()})`,
       ...(provider === "other" ? { imapHost: host.trim(), imapPort: Number(port), imapSecure: ssl } : { preset: provider }),
     };
     try {
       await api.addAccount(body);
-      setEmail(""); setLabel(""); setPassword(""); setHost("");
+      setEmail(""); setLabel(""); setPassword(""); setUsername(""); setHost("");
       onAdded();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Couldn't add the account.");
@@ -131,7 +149,7 @@ function AddAccount({ onAdded }: { onAdded: () => void }) {
   return (
     <form className="add-account" onSubmit={submit}>
       <h3>Add account</h3>
-      <div className="seg">
+      <div className="seg wrap">
         {(Object.keys(PROVIDER_LABEL) as Provider[]).map((p) => (
           <button type="button" key={p} className={provider === p ? "on" : ""} onClick={() => setProvider(p)}>{PROVIDER_LABEL[p]}</button>
         ))}
@@ -145,12 +163,17 @@ function AddAccount({ onAdded }: { onAdded: () => void }) {
           <label className="check"><input type="checkbox" checked={ssl} onChange={(e) => setSsl(e.target.checked)} /> SSL</label>
         </div>
       )}
+      {USERNAME_HINT[provider] && (
+        <label>
+          Username <span className="muted small">(optional)</span>
+          <input autoComplete="off" value={username} onChange={(e) => setUsername(e.target.value)} placeholder={provider === "icloud" ? "you@icloud.com" : email || "you@example.com"} />
+          <span className="hint">{USERNAME_HINT[provider]}</span>
+        </label>
+      )}
       <label>
         Password
         <input type="password" required autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-        {provider === "gmail" && (
-          <span className="hint">Gmail needs an <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">app password</a> (2-Step Verification must be on).</span>
-        )}
+        {PASSWORD_HINT[provider] && <span className="hint">{PASSWORD_HINT[provider]}</span>}
       </label>
       {error && <div className="form-error">{error}</div>}
       <button className="btn primary" disabled={busy}>{busy ? "Testing login…" : "Add account"}</button>

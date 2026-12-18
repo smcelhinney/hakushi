@@ -7,7 +7,7 @@
 
 **白紙 · hakushi**: a blank sheet, a clean slate. **[usehakushi.com](https://usehakushi.com)**
 
-**Status:** Working and in daily use. A desktop app (Electron) is in `desktop/`. Possible next step: outgoing attachments.
+**Status:** Working and in daily use. Possible next steps: outgoing attachments.
 
 A small, self-hosted, Spark-style mail and calendar hub for one person.
 
@@ -59,7 +59,7 @@ and search your mail and calendar and write drafts. It can never send mail.
 <sub>Screenshots use fictional demo data (`tools/demo/run.sh`).</sub>
 
 ## Features
-- **Unified inbox** across IMAP accounts (Gmail with an app password, or any IMAP provider), with live updates via IDLE.
+- **Unified inbox** across IMAP accounts (presets for Gmail, iCloud, Fastmail, Yahoo and AOL; Proton via the Bridge; or any IMAP server), with live updates via IDLE.
 - **Folders and search**: search the local cache or the mail servers. Plus read/unread, archive, drag-and-drop to folders,
   and multi-select (Shift/Cmd-click) with batch archive and move.
 - **Attachments**: image thumbnails, PDF and image previews, one-click downloads; images embedded in HTML mail just show.
@@ -67,7 +67,7 @@ and search your mail and calendar and write drafts. It can never send mail.
 - **AI triage** (optional, bring your own keys): [TypeSafe Jev](https://typesafe.ai) decides spam, category and needs-reply;
   Claude writes one-line summaries and a daily brief.
 - **Home screen**: AI brief, the next few days of events, unopened mail grouped by category, and an optional daily photo.
-- **Calendars** over CalDAV, with create/edit/delete and recurring events.
+- **Calendars** over CalDAV (Nextcloud, iCloud, Fastmail, Radicale, …), with create/edit/delete and recurring events.
 - **Block senders** across every account (an address or a whole domain), with their mail sent to Junk, Trash or Archive.
 - **Privacy**: remote images blocked by default (per-site allowlist), HTML mail in a sandboxed iframe, RFC 8058 one-click unsubscribe.
 - **MCP server**: list, search and read mail, list events, create drafts, and optionally mark read or archive. Every call is logged.
