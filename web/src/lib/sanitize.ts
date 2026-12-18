@@ -20,6 +20,19 @@ function textToHtml(text: string): string {
 }
 
 /**
+ * Make an email's own stylesheet safe to put back in a `<style>` element: no HTML comment wrappers,
+ * nothing that could close the tag, no @import, and no remote url() unless remote content is allowed.
+ */
+export function cleanCss(css: string, allowRemote: boolean): string {
+  let out = css.replace(/<!--|-->/g, "").replace(/</g, "\\3c ").replace(/@import[^;]*;?/gi, "");
+  if (!allowRemote) out = out.replace(/url\([^)]*\)/gi, "none");
+  return out;
+}
+
+const STYLE_BLOCK = /<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi;
+const BODY_ATTRS = ["style", "class", "bgcolor", "text", "link"];
+
+/**
  * Turn an email body into a self-contained document for a sandboxed iframe (no scripts, no same-origin).
  * Remote images are blocked unless `allowRemote`; a CSP inside the document enforces it as well.
  */
@@ -43,11 +56,40 @@ export function renderEmail(body: { html: string | null; text: string | null }, 
       if (style && /url\(/i.test(style)) node.setAttribute("style", style.replace(/url\([^)]*\)/gi, "none"));
     }
   });
-  const inner = body.html
-    ? purify.sanitize(body.html, { FORCE_BODY: true, ADD_ATTR: ["target"], FORBID_TAGS: ["form", "input", "button", "textarea", "select"] })
-    : textToHtml(body.text ?? "");
+  let inner: string;
+  let bodyAttrs = "";
+  if (body.html) {
+    // DOMPurify drops <style> whose text contains "<" (e.g. the usual <!-- … --> wrapper), so lift the
+    // stylesheets out first, clean them ourselves and put them back in front of the sanitised content.
+    const styles: string[] = [];
+    const html = body.html.replace(STYLE_BLOCK, (_, css: string) => {
+      styles.push(`<style>${cleanCss(css, allowRemote)}</style>`);
+      return "";
+    });
+    // Sanitise the whole document so <body>'s own background and colours survive.
+    const root = purify.sanitize(html, {
+      WHOLE_DOCUMENT: true,
+      RETURN_DOM: true,
+      ADD_ATTR: ["target", "text", "link"], // text/link: legacy body colours, copied below
+      FORBID_TAGS: ["form", "input", "button", "textarea", "select"],
+    });
+    const el = root?.querySelector("body") ?? root ?? document.createElement("body");
+    const attrs = new Map<string, string>();
+    for (const name of BODY_ATTRS) {
+      const v = el.getAttribute(name);
+      if (v != null) attrs.set(name, v);
+    }
+    // bgcolor is only a presentational hint, which BASE_CSS would override: make it an inline style.
+    const bg = attrs.get("bgcolor");
+    const style = attrs.get("style") ?? "";
+    if (bg && !/background/i.test(style)) attrs.set("style", `background-color:${bg};${style}`);
+    bodyAttrs = [...attrs].map(([k, v]) => ` ${k}="${escapeHtml(v)}"`).join("");
+    inner = styles.join("") + el.innerHTML;
+  } else {
+    inner = textToHtml(body.text ?? "");
+  }
   const img = allowRemote ? "data: cid: https: http:" : "data: cid:";
   const csp = `default-src 'none'; img-src ${img}; style-src 'unsafe-inline'; font-src data:${allowRemote ? " https:" : ""}`;
-  const srcdoc = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><base target="_blank"><style>${BASE_CSS}</style></head><body>${inner}</body></html>`;
+  const srcdoc = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><base target="_blank"><style>${BASE_CSS}</style></head><body${bodyAttrs}>${inner}</body></html>`;
   return { srcdoc, blockedImages };
 }
