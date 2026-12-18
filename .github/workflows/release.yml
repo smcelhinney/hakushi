@@ -1,0 +1,60 @@
+name: Release
+
+# Push a version tag to publish a release with the desktop installers and a changelog:
+#   git tag v0.2.0 && git push origin v0.2.0
+# A tag with a suffix (v0.2.0-beta.1) is published as a pre-release.
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/desktop.yml
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # full history and tags, for the changelog
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: hakushi-desktop-*
+          path: dist
+          merge-multiple: true
+      - name: Write the changelog
+        run: |
+          tag="$GITHUB_REF_NAME"
+          prev=$(git describe --tags --abbrev=0 --match 'v*.*.*' "$tag^" 2>/dev/null || true)
+          {
+            if [ -n "$prev" ]; then
+              echo "## Changes since $prev"
+              echo
+              git log --no-merges --pretty='- %s (%h)' "$prev..$tag"
+              echo
+              echo "**Full changelog:** $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$prev...$tag"
+            else
+              echo "First release."
+            fi
+            echo
+            echo "## Installers"
+            echo
+            echo "- **macOS (Apple silicon):** \`.dmg\`. The app isn't notarised: see [the desktop guide](https://github.com/$GITHUB_REPOSITORY/blob/$tag/docs/DESKTOP.md) for opening it the first time."
+            echo "- **Windows:** \`.exe\` installer."
+            echo "- **Linux:** \`.AppImage\`."
+          } > notes.md
+          cat notes.md
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          pre=""
+          case "$tag" in *-*) pre="--prerelease" ;; esac
+          gh release create "$tag" dist/* --verify-tag --title "Hakushi $tag" --notes-file notes.md $pre

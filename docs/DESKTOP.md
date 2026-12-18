@@ -59,6 +59,19 @@ npm run dist         # installers in desktop/release/
 an installer on Windows, an AppImage on Linux. The **Desktop app** GitHub workflow builds all three on every
 change to `desktop/` and attaches them to the run.
 
+### Releases
+
+Push a version tag to publish a GitHub release:
+
+```bash
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+The **Release** workflow builds the three installers with the tag's version (`v0.2.0` → `0.2.0`), then creates
+a release for the tag with the installers attached. Its notes list the commits since the previous `v*.*.*` tag.
+A tag with a suffix, such as `v0.2.0-beta.1`, is published as a pre-release.
+
 Intel Macs aren't built by default; add `x64` to `build.mac.target[0].arch` in `desktop/package.json` to build one.
 
 The builds are **not signed with an Apple Developer ID** (the Mac app has an ad-hoc signature, which Apple

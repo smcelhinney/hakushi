@@ -7,6 +7,8 @@ on:
   pull_request:
     paths: ["desktop/**", ".github/workflows/desktop.yml"]
   workflow_dispatch:
+  # release.yml calls this to build the installers for a tag.
+  workflow_call:
 
 permissions:
   contents: read
@@ -30,6 +32,11 @@ jobs:
           cache-dependency-path: desktop/package-lock.json
       - run: npm ci
       - run: npm test
+      # Release builds take their version from the tag (v1.2.3 -> 1.2.3), so the installers are named for it.
+      - name: Set version from tag
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: npm version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
       # Unsigned builds: macOS will ask you to allow the app the first time (see docs/DESKTOP.md).
       - run: npm run dist
         env:
