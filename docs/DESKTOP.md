@@ -61,8 +61,16 @@ change to `desktop/` and attaches them to the run.
 
 Intel Macs aren't built by default; add `x64` to `build.mac.target[0].arch` in `desktop/package.json` to build one.
 
-The builds are **not signed**. On macOS, the first time you open the app, right-click it and choose **Open**
-(or allow it in System Settings → Privacy & Security). Windows SmartScreen may ask you to confirm too.
+The builds are **not signed with an Apple Developer ID** (the Mac app has an ad-hoc signature, which Apple
+silicon needs to run it at all). macOS blocks apps downloaded from the internet that aren't notarised, so the
+first time:
+
+1. Open the app. macOS says it "could not verify" Hakushi. Click **Done**.
+2. Open System Settings → Privacy & Security, scroll down and click **Open Anyway** next to Hakushi.
+
+Or, in Terminal: `xattr -dr com.apple.quarantine /Applications/Hakushi.app`
+
+Windows SmartScreen may ask you to confirm too.
 
 ### End-to-end test
 
