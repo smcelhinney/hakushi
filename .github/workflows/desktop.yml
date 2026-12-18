@@ -34,6 +34,14 @@ jobs:
       - run: npm run dist
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          # The Mac app is ad-hoc signed (no certificate). Without this, electron-builder skips signing on
+          # pull requests, and Apple silicon then reports the app as "damaged".
+          CSC_FOR_PULL_REQUEST: "true"
+      - name: Check the Mac app is signed
+        if: runner.os == 'macOS'
+        run: |
+          codesign --verify --deep --strict --verbose=2 release/mac-arm64/Hakushi.app
+          codesign -dv release/mac-arm64/Hakushi.app 2>&1 | grep -E "Signature|Identifier|Format"
       - uses: actions/upload-artifact@v4
         with:
           name: hakushi-desktop-${{ matrix.os }}
