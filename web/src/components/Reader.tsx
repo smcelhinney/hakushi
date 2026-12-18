@@ -1,11 +1,13 @@
 import { useMemo, useState } from "react";
-import { api, ApiError, attachmentUrl, type Attachment, type MessageDetail, type Triage, type Unsubscribed } from "../api";
+import { api, ApiError, attachmentUrl, type Attachment, type MessageDetail, type NotSpamResult, type Triage, type Unsubscribed } from "../api";
 import { colourFor, fullDate, initials, splitAccountName, accountColour } from "../lib/format";
 import { renderEmail } from "../lib/sanitize";
 import { IconArchive, IconBack, IconBlock, IconClip, IconDownload, IconForward, IconImage, IconMail, IconReply, IconReplyAll, IconSparkle, LogoMark } from "./Icons";
 import { LoadingEnvelope } from "./LoadingEnvelope";
 
 type Props = {
+  /** After "Not spam": lets the app update the list and show what happened. */
+  onNotSpam?: (m: MessageDetail, r: NotSpamResult) => void;
   /** Opens the block-sender dialog for this message's sender. */
   onBlock?: (m: MessageDetail) => void;
   message: MessageDetail | null;
@@ -22,11 +24,25 @@ const CATEGORY_LABEL: Record<string, string> = {
   people: "Person", newsletter: "Newsletter", marketing: "Marketing", notification: "Notification", receipt: "Receipt", booking: "Booking",
 };
 
-function AiPanel({ message }: { message: MessageDetail }) {
+function AiPanel({ message, onNotSpam }: { message: MessageDetail; onNotSpam?: Props["onNotSpam"] }) {
   const [triage, setTriage] = useState<{ id: number; t: Triage | null }>({ id: message.id, t: message.triage });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const t = triage.id === message.id ? triage.t : message.triage;
+  const [clearing, setClearing] = useState(false);
+  const notSpam = async () => {
+    setClearing(true);
+    setErr(null);
+    try {
+      const r = await api.notSpam(message.id);
+      setTriage({ id: message.id, t: t ? { ...t, isSpam: false } : t });
+      onNotSpam?.(message, r);
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : "Couldn't mark it as not spam");
+    } finally {
+      setClearing(false);
+    }
+  };
   const run = async () => {
     setBusy(true);
     setErr(null);
@@ -47,7 +63,14 @@ function AiPanel({ message }: { message: MessageDetail }) {
             {t.summary && <div>{t.summary}</div>}
             <div className="ai-tags">
               {t.category && <span className="badge">{CATEGORY_LABEL[t.category] ?? t.category}</span>}
-              {t.isSpam && <span className="badge spam">Likely spam ({Math.round((t.spamProb ?? 0) * 100)}%)</span>}
+              {t.isSpam && (
+                <>
+                  <span className="badge spam">Likely spam ({Math.round((t.spamProb ?? 0) * 100)}%)</span>
+                  <button type="button" className="badge not-spam" onClick={() => void notSpam()} disabled={clearing} title="Not spam: trust this sender so their mail is never marked as spam">
+                    {clearing ? "Saving…" : "Not spam"}
+                  </button>
+                </>
+              )}
               {t.needsReply && <span className="badge reply">Needs reply</span>}
               {t.mentionedDate && <span className="badge">📅 {new Date(t.mentionedDate).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", ...(t.mentionedDate.length > 10 ? { hour: "2-digit", minute: "2-digit" } : {}) })}</span>}
             </div>
@@ -116,7 +139,7 @@ function UnsubscribeButton({ message, onComposeTo }: { message: MessageDetail; o
   );
 }
 
-export function Reader({ message, loading, error, onBack, onArchive, onMarkUnread, onReply, onComposeTo, onBlock }: Props) {
+export function Reader({ message, loading, error, onBack, onArchive, onMarkUnread, onReply, onComposeTo, onBlock, onNotSpam }: Props) {
   const [remoteFor, setRemoteFor] = useState<number | null>(null);
   // Sites allowed/blocked during this visit, so the banner updates without refetching the message.
   const [sitePref, setSitePref] = useState<Record<string, boolean>>({});
@@ -205,7 +228,7 @@ export function Reader({ message, loading, error, onBack, onArchive, onMarkUnrea
             </div>
           </div>
         </div>
-        <AiPanel key={message.id} message={message} />
+        <AiPanel key={message.id} message={message} onNotSpam={onNotSpam} />
         <Attachments message={message} />
         {rendered && rendered.blockedImages > 0 && !allowRemote && (
           <div className="banner info">

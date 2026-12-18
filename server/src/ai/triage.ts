@@ -1,4 +1,5 @@
 import type { DB } from "../db.js";
+import { isTrusted } from "../mail/trusted.js";
 import { AiSettings } from "./settings.js";
 import { JevClient, type ChoiceAnswer, type NoulAnswer, type Question } from "./jev.js";
 import { ClaudeSummariser, describeClaudeError, type Summary } from "./claude.js";
@@ -183,7 +184,8 @@ export class TriageService {
     const spamProb = (res.answers.spam as NoulAnswer).noul;
     const category = (res.answers.category as ChoiceAnswer).choice as Category;
     const replyProb = (res.answers.needs_reply as NoulAnswer).noul;
-    const isSpam = spamProb >= cfg.spamThreshold;
+    // Trusted senders ("Not spam") are never marked spam, whatever the model says.
+    const isSpam = !isTrusted(this.db, c.from_addr) && spamProb >= cfg.spamThreshold;
     // Only mail from real people can "need a reply"; cold pitches ask for calls too.
     const needsReply = !isSpam && category === "people" && replyProb >= REPLY_THRESHOLD;
 

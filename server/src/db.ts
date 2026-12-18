@@ -249,6 +249,14 @@ const MIGRATIONS: string[] = [
   );
   ALTER TABLE messages ADD COLUMN blocked INTEGER NOT NULL DEFAULT 0;
   `,
+  // 14: trusted senders: never marked spam by AI triage ("Not spam" in the reader).
+  `
+  CREATE TABLE trusted_senders (
+    id         INTEGER PRIMARY KEY,
+    pattern    TEXT NOT NULL UNIQUE,   -- a normalised address
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  `,
 ];
 
 export function migrate(db: DB): void {

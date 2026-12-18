@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, ApiError, type BlockAction, type BlockEntry, type BlockKind, type Account, type AccountTree, type AiSettings, type BackgroundSettings, type CalAccount, type Calendar, type McpSettings, type NewAccount } from "../api";
+import { api, ApiError, type BlockAction, type BlockEntry, type BlockKind, type TrustedSender, type Account, type AccountTree, type AiSettings, type BackgroundSettings, type CalAccount, type Calendar, type McpSettings, type NewAccount } from "../api";
 import { accountColour, splitAccountName } from "../lib/format";
 import { DEFAULT_APPEARANCE, EDITABLE_TOKENS, FONTS, effectiveScheme, exportTheme, importTheme, isCustomised, lastAccentAdjusted, loadAppearance, saveAppearance, type Appearance, type FontChoice, type ThemeMode, type ThemeName } from "../lib/theme";
 import { contrast, normHex } from "../lib/color";
@@ -39,7 +39,7 @@ export function Settings({ tree, onClose, onChanged, onSignOut, initialTab = "ac
           <button className={`nav-item ${tab === "ai" || tab === "mcp" ? "active" : ""}`} onClick={() => setTab("ai")}>AI</button>
           <button className={`nav-item ${tab === "today" ? "active" : ""}`} onClick={() => setTab("today")}>Today</button>
           <button className={`nav-item ${tab === "appearance" ? "active" : ""}`} onClick={() => setTab("appearance")}>Appearance</button>
-          <button className={`nav-item ${tab === "blocked" ? "active" : ""}`} onClick={() => setTab("blocked")}>Blocked senders</button>
+          <button className={`nav-item ${tab === "blocked" ? "active" : ""}`} onClick={() => setTab("blocked")}>Senders</button>
           <button className={`nav-item ${tab === "about" ? "active" : ""}`} onClick={() => setTab("about")}>About</button>
           <div className="grow" />
           <button className="nav-item" onClick={onSignOut}>Sign out</button>
@@ -915,6 +915,53 @@ function BlockedTab({ onChanged }: { onChanged: () => void }) {
       <p className="muted small">Mail already in your inboxes from them is moved too.</p>
       {note && <p className="small">{note}</p>}
       {error && <div className="form-error">{error}</div>}
+      <TrustedSection onChanged={onChanged} />
     </>
+  );
+}
+
+/** Trusted senders: never marked spam. Added by "Not spam" in the reader, or here. */
+function TrustedSection({ onChanged }: { onChanged: () => void }) {
+  const [entries, setEntries] = useState<TrustedSender[] | null>(null);
+  const [sender, setSender] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const load = () => api.trusted().then((r) => setEntries(r.entries), () => setError("Couldn't load trusted senders."));
+  useEffect(() => void load(), []);
+  const add = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    try {
+      await api.addTrusted(sender.trim());
+      setSender("");
+      await load();
+      onChanged();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Couldn't add that.");
+    }
+  };
+  return (
+    <section className="trusted-section">
+      <h2>Trusted senders</h2>
+      <p className="muted">The AI never marks mail from these senders as spam. Use <strong>Not spam</strong> on a message to add someone.</p>
+      {entries === null ? (
+        <p className="muted small">Loading…</p>
+      ) : entries.length === 0 ? (
+        <p className="muted small blocked-empty">Nobody trusted yet.</p>
+      ) : (
+        <ul className="account-list blocked-list">
+          {entries.map((en) => (
+            <li key={en.id}>
+              <div className="grow minw0 ellipsis"><strong>{en.pattern}</strong></div>
+              <button type="button" className="btn small" onClick={() => void api.removeTrusted(en.id).then(load, () => setError("Couldn't remove."))}>Remove</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form className="blocked-add" onSubmit={add}>
+        <input aria-label="Trusted address" placeholder="someone@example.com" value={sender} onChange={(e) => setSender(e.target.value)} />
+        <button className="btn" disabled={!sender.trim()}>Trust</button>
+      </form>
+      {error && <div className="form-error">{error}</div>}
+    </section>
   );
 }

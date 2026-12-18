@@ -771,3 +771,9 @@ label.check { padding-bottom: 0; }
 .blocked-add { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 6px; }
 .blocked-add input { flex: 1 1 220px; min-width: 0; }
 .blocked-add select { background: var(--bg-list); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 0 10px; }
+
+/* ---------- not spam / trusted ---------- */
+.badge.not-spam { cursor: pointer; color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); background: color-mix(in srgb, var(--ok) 10%, transparent); font: inherit; font-size: 10.5px; font-weight: 600; }
+.badge.not-spam:hover:not(:disabled) { background: color-mix(in srgb, var(--ok) 18%, transparent); }
+.badge.not-spam:disabled { opacity: 0.6; cursor: default; }
+.trusted-section { margin-top: 34px; padding-top: 18px; border-top: 1px solid var(--border); }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, ApiError, setUnauthorizedHandler, TABS, type AccountTree, type Draft, type Folder, type MessageDetail, type MessageItem, type ReplyMode, type Tab, type TabCounts } from "./api";
+import { api, ApiError, setUnauthorizedHandler, TABS, type AccountTree, type Draft, type Folder, type NotSpamResult, type MessageDetail, type MessageItem, type ReplyMode, type Tab, type TabCounts } from "./api";
 import { Login } from "./components/Login";
 import { Sidebar, type Dragging } from "./components/Sidebar";
 import { SelectionPanel } from "./components/SelectionPanel";
@@ -476,6 +476,23 @@ function Mail({ onSignOut }: { onSignOut: () => void }) {
     void loadFolders();
   };
 
+  // "Not spam": clear the spam badge on that sender's mail in the list, explain what happened.
+  const notSpamDone = (m: MessageItem, r: NotSpamResult) => {
+    const sender = m.from.address ? senderKey(m.from.address) : null;
+    const clear = (i: MessageItem) => (i.id === m.id || (r.trusted && i.from.address && senderKey(i.from.address) === sender) ? { ...i, triage: i.triage ? { ...i.triage, isSpam: false } : i.triage } : i);
+    setList((l) => ({ ...l, items: l.items.map(clear) }));
+    setSearchItems((cur) => cur.map(clear));
+    if (r.movedToInbox && view.kind === "folder") dropFromList([m], -1);
+    flash(
+      [
+        r.trusted ? `Not spam. Mail from ${r.trusted} won't be marked as spam again.` : "Marked as not spam.",
+        r.movedToInbox ? "Moved to Inbox." : "",
+        r.unblocked ? "Unblocked them too." : "",
+        r.stillBlockedBy ? `Everyone at ${r.stillBlockedBy} is still blocked.` : "",
+      ].filter(Boolean).join(" "),
+    );
+  };
+
   // Drag a message (or the multi-selection) from the list onto a folder of the same account.
   const [dragging, setDragging] = useState<Dragging | null>(null);
   const startDrag = (m: MessageItem | null) => {
@@ -679,6 +696,7 @@ function Mail({ onSignOut }: { onSignOut: () => void }) {
         onReply={(mode) => messageId && void openCompose(mode, messageId)}
         onComposeTo={(to, subject, text, accountId) => setComposer({ draft: { accountId, to: [to], cc: [], subject, text }, error: null })}
         onBlock={(m) => setBlockReq({ kind: "single", address: m.from.address!, name: m.from.name, isNewsletter: !!m.unsubscribe })}
+        onNotSpam={notSpamDone}
       />
       )}
 
