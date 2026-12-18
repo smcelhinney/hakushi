@@ -7,10 +7,12 @@ import { BlockDialog, type BlockRequest, type BlockResult } from "./components/B
 import { MessageList } from "./components/MessageList";
 import { Reader } from "./components/Reader";
 import { Settings, type SettingsTab } from "./components/Settings";
-import { CalendarView } from "./components/CalendarView";
+import { CalendarView, type CalendarFocus } from "./components/CalendarView";
+import { CommandPalette, PALETTE_SHORTCUT, type PaletteActions } from "./components/CommandPalette";
 import { TodayView } from "./components/TodayView";
 import { Composer } from "./components/Composer";
-import { IconCalendar, IconHome, IconInbox, IconSettings, LogoMark } from "./components/Icons";
+import { IconCalendar, IconHome, IconInbox, IconSearch, IconSettings, LogoMark } from "./components/Icons";
+import { loadAppearance, saveAppearance } from "./lib/theme";
 import { useRoute, type View } from "./lib/route";
 import { splitAccountName } from "./lib/format";
 
@@ -74,6 +76,9 @@ function Mail({ onSignOut }: { onSignOut: () => void }) {
     }
   };
   const [tabCounts, setTabCounts] = useState<TabCounts | null>(null);
+  // Cmd+K palette, and the event it asked the calendar to show.
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [calFocus, setCalFocus] = useState<CalendarFocus | null>(null);
   // Search: local (instant) results first, then the mail servers' results merged in.
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchValue, setSearchValue] = useState("");
@@ -142,7 +147,7 @@ function Mail({ onSignOut }: { onSignOut: () => void }) {
     setToast({ text });
     window.setTimeout(() => setToast((t) => (t?.text === text ? null : t)), 3500);
   };
-  const openCompose = async (mode?: ReplyMode, messageId?: number) => {
+  const openCompose = async (mode?: ReplyMode, messageId?: number, to?: string) => {
     if (mode && messageId) {
       try {
         setComposer({ draft: await api.draft(messageId, mode), error: null });
@@ -154,7 +159,7 @@ function Mail({ onSignOut }: { onSignOut: () => void }) {
     const folderAccount = view.kind === "folder" ? tree.find((a) => a.folders.some((f) => f.id === view.id))?.id : undefined;
     const accountId = folderAccount ?? tree[0]?.id;
     if (!accountId) return flash("Add a mail account first (Settings → Accounts).");
-    setComposer({ draft: { accountId, to: [], cc: [], subject: "", text: "" }, error: null });
+    setComposer({ draft: { accountId, to: to ? [to] : [], cc: [], subject: "", text: "" }, error: null });
   };
   const saveDraftNow = async (d: Draft): Promise<number | null> => {
     try {
@@ -339,6 +344,7 @@ function Mail({ onSignOut }: { onSignOut: () => void }) {
 
   const navigate = (v: View) => {
     setDrawerOpen(false);
+    setCalFocus(null);
     closeSearch();
     go({ view: v, messageId: null });
   };
@@ -530,10 +536,60 @@ function Mail({ onSignOut }: { onSignOut: () => void }) {
     } else if (view.kind === "folder") void loadList({ refresh: true });
   };
 
+  // Cmd+K / Ctrl+K: the palette. Works everywhere except while writing a message.
+  const composerOpen = useRef(false);
+  composerOpen.current = !!composer;
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== "k") return;
+      if (composerOpen.current) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setPaletteOpen((o) => !o);
+    };
+    addEventListener("keydown", on, true);
+    return () => removeEventListener("keydown", on, true);
+  }, []);
+  const listViews = view.kind === "inbox" || view.kind === "folder";
+  const paletteActions: PaletteActions = {
+    navigate: (v) => {
+      setSettingsOpen(false);
+      navigate(v);
+    },
+    openMessage: (id) => {
+      setSettingsOpen(false);
+      closeSearch();
+      go({ view: listViews ? view : { kind: "inbox" }, messageId: id });
+    },
+    openEvent: (e) => {
+      setSettingsOpen(false);
+      navigate({ kind: "calendar" });
+      setCalFocus({ event: e, n: Date.now() });
+    },
+    compose: (to) => void openCompose(undefined, undefined, to),
+    settings: (t) => setSettingsOpen(t),
+    setMode: (mode) => {
+      saveAppearance({ ...loadAppearance(), mode });
+      flash(mode === "system" ? "Following your system's light or dark setting" : mode === "dark" ? "Dark mode" : "Light mode");
+    },
+    refresh: () => {
+      if (listViews) void refresh();
+      else void Promise.all(tree.map((a) => api.syncAccount(a.id).catch(() => {})));
+      flash("Checking for new mail…");
+    },
+    showAllResults: (q) => {
+      setSettingsOpen(false);
+      if (!listViews && view.kind !== "drafts") go({ view: { kind: "inbox" }, messageId: null });
+      setSearchOpen(true);
+      setSearchValue(q);
+    },
+    signOut: onSignOut,
+  };
+
   // Keyboard shortcuts.
   const keysRef = useRef<(e: KeyboardEvent) => void>(() => {});
   keysRef.current = (e: KeyboardEvent) => {
-    if (settingsOpen || view.kind === "calendar" || view.kind === "today" || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (paletteOpen || settingsOpen || view.kind === "calendar" || view.kind === "today" || e.metaKey || e.ctrlKey || e.altKey) return;
     if ((e.target as HTMLElement)?.closest("input, textarea, select, [contenteditable]")) return;
     if (composer) return;
     if (e.key === "/") {
@@ -594,6 +650,7 @@ function Mail({ onSignOut }: { onSignOut: () => void }) {
         <button className={`rail-btn ${view.kind === "today" ? "active" : ""}`} title="Home" onClick={() => navigate({ kind: "today" })}><IconHome /></button>
         <button className={`rail-btn ${view.kind === "inbox" || view.kind === "folder" ? "active" : ""}`} title="Mail" onClick={() => navigate({ kind: "inbox" })}><IconInbox /></button>
         <button className={`rail-btn ${view.kind === "calendar" ? "active" : ""}`} title="Calendar" onClick={() => navigate({ kind: "calendar" })}><IconCalendar /></button>
+        <button className="rail-btn" title={`Search and commands (${PALETTE_SHORTCUT})`} onClick={() => setPaletteOpen(true)}><IconSearch /></button>
         <div className="grow" />
         <button className="rail-btn" title="Settings" onClick={() => setSettingsOpen("accounts")}><IconSettings /></button>
       </aside>
@@ -617,6 +674,7 @@ function Mail({ onSignOut }: { onSignOut: () => void }) {
         <div className="mobile-only drawer-links">
           <button className="nav-item" onClick={() => navigate({ kind: "today" })}><IconHome size={16} /> Home</button>
           <button className="nav-item" onClick={() => navigate({ kind: "calendar" })}><IconCalendar size={16} /> Calendar</button>
+          <button className="nav-item" onClick={() => { setDrawerOpen(false); setPaletteOpen(true); }}><IconSearch size={16} /> Search</button>
           <button className="nav-item" onClick={() => { setDrawerOpen(false); setSettingsOpen("accounts"); }}><IconSettings size={16} /> Settings</button>
         </div>
       </div>
@@ -632,7 +690,7 @@ function Mail({ onSignOut }: { onSignOut: () => void }) {
       )}
 
       {view.kind === "calendar" && (
-        <CalendarView tick={calTick} onOpenSettings={() => setSettingsOpen("calendars")} onMenu={() => setDrawerOpen(true)} />
+        <CalendarView tick={calTick} focus={calFocus} onOpenSettings={() => setSettingsOpen("calendars")} onMenu={() => setDrawerOpen(true)} />
       )}
 
       <MessageList
@@ -700,6 +758,7 @@ function Mail({ onSignOut }: { onSignOut: () => void }) {
       />
       )}
 
+      {paletteOpen && <CommandPalette accounts={tree} actions={paletteActions} onClose={() => setPaletteOpen(false)} />}
       {blockReq && <BlockDialog request={blockReq} onClose={() => setBlockReq(null)} onDone={blockDone} />}
       {composer && (
         <Composer
@@ -722,6 +781,7 @@ function Mail({ onSignOut }: { onSignOut: () => void }) {
 
       {settingsOpen && (
         <Settings
+          key={settingsOpen}
           initialTab={settingsOpen}
           tree={tree}
           onClose={() => setSettingsOpen(false)}

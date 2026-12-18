@@ -95,7 +95,10 @@ function eventTimeLabel(e: CalEvent) {
   return sameDay(s, en) ? `${day} · ${fmtTime(s)} – ${fmtTime(en)}` : `${day} ${fmtTime(s)} – ${en.toLocaleDateString(undefined, { day: "numeric", month: "short" })} ${fmtTime(en)}`;
 }
 
-export function CalendarView({ tick, onOpenSettings, onMenu }: { tick: number; onOpenSettings: () => void; onMenu?: () => void }) {
+/** Show this event: jump to its day and open it (from the Cmd+K palette). `n` makes a repeat request distinct. */
+export type CalendarFocus = { event: CalEvent; n: number };
+
+export function CalendarView({ tick, focus, onOpenSettings, onMenu }: { tick: number; focus?: CalendarFocus | null; onOpenSettings: () => void; onMenu?: () => void }) {
   const isPhone = typeof matchMedia !== "undefined" && matchMedia("(max-width: 680px)").matches;
   const [mode, setMode] = useState<Mode>(() => (isPhone ? "day" : "week"));
   const [anchor, setAnchor] = useState(() => startOfDay(new Date()));
@@ -104,6 +107,11 @@ export function CalendarView({ tick, onOpenSettings, onMenu }: { tick: number; o
   const [loading, setLoading] = useState(false);
   const [selected, setSelected] = useState<CalEvent | null>(null);
   const [editor, setEditor] = useState<EditorTarget | null>(null);
+  useEffect(() => {
+    if (!focus) return;
+    setAnchor(startOfDay(parseEventTime(focus.event.start)));
+    setSelected(focus.event);
+  }, [focus]);
   const newAt = (start: Date, allDay = false) => {
     const s = new Date(start);
     if (!allDay) s.setMinutes(Math.floor(s.getMinutes() / 30) * 30, 0, 0);
