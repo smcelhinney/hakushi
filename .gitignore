@@ -9,6 +9,7 @@ NOTES.md
 CLAUDE.md
 tools/demo/.data/
 tools/demo/.radicale/
+.claude/worktrees/
 
 
 # The marketing site lives in its own (private) repo, cloned here as site/
