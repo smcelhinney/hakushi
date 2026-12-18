@@ -35,6 +35,12 @@ folder (created if missing).
 - `POST /api/blocklist` `{sender, kind, action, moveExisting}` → `{entry, moved}` · `POST /api/blocklist/many` `{senders[], action, moveExisting}` (exact addresses)
 - `DELETE /api/blocklist/:id` (mail already moved stays where it is)
 
+## Trusted senders ("Not spam")
+- `POST /api/messages/:id/not-spam` `{trust?: true}` → `{trusted, cleared, movedToInbox, unblocked, stillBlockedBy}`: clears the AI spam mark on the
+  message and (when trusting) all cached mail from the sender, trusts the sender, lifts an address block on them, and moves the
+  message to the inbox if it's in the account's spam folder
+- `GET /api/trusted` · `POST /api/trusted` `{sender}` · `DELETE /api/trusted/:id`. AI triage never marks a trusted sender as spam.
+
 ## Calendar
 - `GET/POST /api/cal/accounts` `{preset:"nextcloud"|"other", serverUrl, username, password, name?}` (tests login first; Nextcloud gets `/remote.php/dav` appended) · `DELETE /api/cal/accounts/:id` · `POST /api/cal/accounts/test`
 - `GET /api/cal/calendars` · `PATCH /api/cal/calendars/:id` `{visible?, colour?}`

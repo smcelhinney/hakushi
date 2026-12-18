@@ -12,6 +12,7 @@ import { composeRoutes } from "./routes/compose.js";
 import { DraftService } from "./mail/drafts.js";
 import { BlockList } from "./mail/blocklist.js";
 import { blocklistRoutes } from "./routes/blocklist.js";
+import { trustedRoutes } from "./routes/trusted.js";
 import { eventRoutes } from "./routes/events.js";
 import { aiRoutes } from "./routes/ai.js";
 import { mcpRoutes, mcpSettingsRoutes } from "./routes/mcp.js";
@@ -85,6 +86,7 @@ export function createApp(deps: AppDeps) {
   api.route("/", mailRoutes({ db: deps.db, store, sync: deps.sync }));
   api.route("/", composeRoutes({ db: deps.db, vault: deps.vault, store, sync: deps.sync, drafts }));
   api.route("/", blocklistRoutes(blocklist));
+  api.route("/", trustedRoutes({ db: deps.db, store, sync: deps.sync, blocklist }));
   api.route("/", eventRoutes(deps.sync));
   if (deps.ai) api.route("/", aiRoutes(deps.ai));
   api.route("/", mcpSettingsRoutes(mcpSettings, oauth));

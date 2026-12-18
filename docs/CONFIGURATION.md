@@ -64,6 +64,11 @@ Block from a message (**Block sender** in the reader toolbar), from a multi-sele
 - Hakushi enforces the list while it runs (IMAP has no portable server-side filters), so another mail app may show a
   blocked message for a few seconds before it's moved.
 
+## Not spam and trusted senders
+When the AI marks something **Likely spam** by mistake, click **Not spam** next to the label. That clears the mark on all mail
+from that sender and trusts them, so the AI never marks their mail as spam again (and lifts a block on that address). If the
+message was in an account's Spam folder it's moved back to the inbox. Manage the list in **Settings → Senders**.
+
 ## Images and privacy
 - **Remote images** are blocked by default. **Load images** shows them and remembers the sender's site (e.g. `example-shop.com`),
   so that site's mail loads images automatically from then on. **Stop** undoes that.

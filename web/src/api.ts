@@ -54,6 +54,8 @@ export type MessageDetail = MessageItem & {
   unsubscribed: Unsubscribed | null;
   attachments: Attachment[];
 };
+export type TrustedSender = { id: number; pattern: string; createdAt: string };
+export type NotSpamResult = { ok: true; trusted: string | null; cleared: number; movedToInbox: boolean; unblocked: string | null; stillBlockedBy: string | null };
 export type BlockKind = "address" | "domain";
 export type BlockAction = "junk" | "trash" | "archive";
 export type BlockEntry = { id: number; pattern: string; kind: BlockKind; action: BlockAction; hits: number; lastHitAt: string | null; createdAt: string };
@@ -263,6 +265,10 @@ export const api = {
     req<{ brief: Brief | null; briefError: string | null }>("POST", "/today/brief", { start: start.toISOString(), tz, force }),
 
   todayBackground: (date: string) => req<{ background: Background | null }>("GET", `/today/background${qs({ date })}`),
+  notSpam: (id: number, trust = true) => req<NotSpamResult>("POST", `/messages/${id}/not-spam`, { trust }),
+  trusted: () => req<{ entries: TrustedSender[] }>("GET", "/trusted"),
+  addTrusted: (sender: string) => req<{ entry: TrustedSender }>("POST", "/trusted", { sender }),
+  removeTrusted: (id: number) => req<{ ok: true }>("DELETE", `/trusted/${id}`),
   blocklist: () => req<{ entries: BlockEntry[] }>("GET", "/blocklist"),
   blockPreview: (sender: string, kind: BlockKind) => req<BlockPreview>("GET", `/blocklist/preview${qs({ sender, kind })}`),
   block: (b: { sender: string; kind: BlockKind; action: BlockAction; moveExisting: boolean }) => req<{ entry: BlockEntry; moved: number }>("POST", "/blocklist", b),

@@ -188,3 +188,16 @@ describe("AI settings API + inbox tabs", () => {
     expect((await inbox("updates")).items.map((i) => i.subject).sort()).toEqual(["Account notice", "Hotel booking confirmed"]);
   });
 });
+
+describe("trusted senders", () => {
+  it("never marks a trusted sender as spam, and still summarises them", async () => {
+    settings.update({ enabled: true, jevKey: "j", claudeKey: "c" });
+    db.prepare("INSERT INTO trusted_senders (pattern) VALUES ('x@y.z')").run();
+    const t = service();
+    const id = seed("WIN a car (Hotel deal)");
+    const r = await t.triageMessage(id);
+    expect(r.isSpam).toBe(false);
+    expect((db.prepare("SELECT is_spam, spam_prob FROM triage WHERE message_id = ?").get(id) as { is_spam: number; spam_prob: number })).toMatchObject({ is_spam: 0, spam_prob: 0.97 });
+    expect(summarised).toContain("WIN a car (Hotel deal)");
+  });
+});
