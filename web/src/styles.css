@@ -302,7 +302,10 @@ input:focus { border-color: var(--accent); }
 .seg button { padding: 5px 12px; border-radius: 6px; color: var(--muted); font-size: 13px; }
 .seg button.on { background: var(--primary); color: var(--on-primary); }
 .row-fields { display: flex; gap: 10px; align-items: flex-end; }
-.w-port { width: 80px; }
+.row-fields > label { min-width: 0; }
+.row-fields > label:not(.check) > input { width: 100%; min-width: 0; }
+.row-fields > label.check { flex-shrink: 0; }
+.w-port { width: 80px; flex-shrink: 0; }
 label.check { flex-direction: row; align-items: center; gap: 6px; padding-bottom: 9px; }
 
 /* ---------- narrower screens ---------- */
