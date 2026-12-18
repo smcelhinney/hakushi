@@ -69,7 +69,9 @@ git push origin v0.2.0
 ```
 
 The **Release** workflow builds the three installers with the tag's version (`v0.2.0` → `0.2.0`), then creates
-a release for the tag with the installers attached. Its notes list the commits since the previous `v*.*.*` tag.
+a release for the tag with the installers attached. Its notes cover the changes since the previous `v*.*.*` tag:
+Claude summarises them when the repository has an `ANTHROPIC_API_KEY` Actions secret, and otherwise (or if that
+fails) they list the commits.
 A tag with a suffix, such as `v0.2.0-beta.1`, is published as a pre-release.
 
 Intel Macs aren't built by default; add `x64` to `build.mac.target[0].arch` in `desktop/package.json` to build one.

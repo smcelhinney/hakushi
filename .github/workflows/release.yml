@@ -1,6 +1,6 @@
 name: Release
 
-# Push a version tag to publish a release with the desktop installers and a changelog:
+# Push a version tag to publish a release with the desktop installers and release notes:
 #   git tag v0.2.0 && git push origin v0.2.0
 # A tag with a suffix (v0.2.0-beta.1) is published as a pre-release.
 on:
@@ -28,28 +28,16 @@ jobs:
           pattern: hakushi-desktop-*
           path: dist
           merge-multiple: true
-      - name: Write the changelog
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      # AI-written notes when the ANTHROPIC_API_KEY secret is set; otherwise the plain commit list.
+      - name: Write the release notes
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
-          tag="$GITHUB_REF_NAME"
-          prev=$(git describe --tags --abbrev=0 --match 'v*.*.*' "$tag^" 2>/dev/null || true)
-          {
-            if [ -n "$prev" ]; then
-              echo "## Changes since $prev"
-              echo
-              git log --no-merges --pretty='- %s (%h)' "$prev..$tag"
-              echo
-              echo "**Full changelog:** $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$prev...$tag"
-            else
-              echo "First release."
-            fi
-            echo
-            echo "## Installers"
-            echo
-            echo "- **macOS (Apple silicon):** \`.dmg\`. The app isn't notarised: see [the desktop guide](https://github.com/$GITHUB_REPOSITORY/blob/$tag/docs/DESKTOP.md) for opening it the first time."
-            echo "- **Windows:** \`.exe\` installer."
-            echo "- **Linux:** \`.AppImage\`."
-          } > notes.md
-          cat notes.md
+          npm install --prefix .github/scripts --no-save --no-package-lock --no-audit --no-fund @anthropic-ai/sdk@1
+          node .github/scripts/release-notes.mjs
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
