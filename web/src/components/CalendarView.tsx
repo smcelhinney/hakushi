@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, type CalEvent, type Calendar } from "../api";
-import { addDays, DAY_MS, fmtTime, isoDate, minutesIntoDay, parseEventTime, sameDay, startOfDay, startOfMonth, startOfWeek } from "../lib/dates";
+import { addDays, DAY_MS, fmtTime, isoDate, minutesIntoDay, parseEventTime, sameDay, startOfDay, startOfMonth, startOfWeek, showsAllDay } from "../lib/dates";
 import { IconChevron, IconClose, IconMenu, IconPlus, IconRefresh, IconSidebar } from "./Icons";
 import { EventEditor, type EditorTarget } from "./EventEditor";
 
@@ -41,7 +41,7 @@ function layoutDay(day: Date, events: CalEvent[]) {
   const dayStart = day.getTime();
   const dayEnd = dayStart + DAY_MS;
   const items = events
-    .filter((e) => !e.allDay)
+    .filter((e) => !showsAllDay(e))
     .map((e) => ({ e, s: Math.max(parseEventTime(e.start).getTime(), dayStart), en: Math.min(parseEventTime(e.end).getTime(), dayEnd) }))
     .filter((x) => x.en > dayStart && x.s < dayEnd)
     .map((x) => ({ ...x, en: Math.max(x.en, x.s + 15 * 60_000) })) // min 15 minutes tall
@@ -232,7 +232,7 @@ function TimeGrid({ days, events, now, onPick, onEmpty }: { days: Date[]; events
     if (scroller.current) scroller.current.scrollTop = Math.max(0, hour * HOUR_PX - 12);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [days.length, days[0]?.getTime()]);
-  const allDay = days.map((d) => events.filter((e) => e.allDay && onDay(e, d)));
+  const allDay = days.map((d) => events.filter((e) => showsAllDay(e) && onDay(e, d)));
   const hasAllDay = allDay.some((x) => x.length);
 
   return (
@@ -320,8 +320,8 @@ function MonthGrid({ days, anchor, events, now, onPick, onDay: openDay }: { days
           <div key={d.getTime()} className={`mg-cell ${other ? "other" : ""} ${sameDay(d, now) ? "today" : ""}`}>
             <button className="mg-num" onClick={() => openDay(d)}>{d.getDate()}</button>
             {list.slice(0, 3).map((e) => (
-              <button key={e.id} className={`mg-ev ${e.allDay ? "allday" : ""}`} style={{ ["--ev" as string]: e.colour ?? DEFAULT_COLOUR }} onClick={() => onPick(e)} title={e.title}>
-                {!e.allDay && <span className="mg-time">{fmtTime(parseEventTime(e.start))}</span>} {e.title}
+              <button key={e.id} className={`mg-ev ${showsAllDay(e) ? "allday" : ""}`} style={{ ["--ev" as string]: e.colour ?? DEFAULT_COLOUR }} onClick={() => onPick(e)} title={e.title}>
+                {!showsAllDay(e) && <span className="mg-time">{fmtTime(parseEventTime(e.start))}</span>} {e.title}
               </button>
             ))}
             {list.length > 3 && <button className="mg-more" onClick={() => openDay(d)}>+{list.length - 3} more</button>}

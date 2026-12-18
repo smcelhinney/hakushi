@@ -46,5 +46,7 @@ await calendar("work", "Work", "#3b82f6", [
   ["lunch", [`DTSTART:${at(0, 12, 30)}`, `DTEND:${at(0, 13, 15)}`, "SUMMARY:Lunch with Lena"]],
   ["1on1", [`DTSTART:${at(1, 11)}`, `DTEND:${at(1, 11, 30)}`, "SUMMARY:1:1 with Priya"]],
   ["planning", [`DTSTART:${at(2, 15)}`, `DTEND:${at(2, 16)}`, "SUMMARY:Sprint planning (remote)"]],
+  // A timed event spanning days (midnight to midnight), as some calendars export "all day" ranges: shows in the all-day row.
+  ["closed", [`DTSTART:${at(-2, 0)}`, `DTEND:${at(1, 0)}`, "SUMMARY:Office closed (move)"]],
 ]);
 console.log("calendars seeded");

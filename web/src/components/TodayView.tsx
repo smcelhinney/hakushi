@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type Background, type CalEvent, type MailGroup, type Today, type TodayMail } from "../api";
-import { addDays, fmtTime, isoDate, parseEventTime, sameDay, startOfDay } from "../lib/dates";
+import { addDays, fmtTime, isoDate, parseEventTime, sameDay, showsAllDay, startOfDay } from "../lib/dates";
 import { accountColour, colourFor, initials, shortTime, splitAccountName } from "../lib/format";
 import { IconMail, IconMenu, IconRefresh, IconSparkle } from "./Icons";
 import { BriefIcon } from "./BriefIcons";
@@ -223,7 +223,7 @@ export function TodayView({ tick, onOpenMessage, onOpenCalendar, onMenu, onOpenS
         </div>
         <div className="days" ref={daysRef} style={!data && shape.daysHeight ? { minHeight: shape.daysHeight } : undefined}>
           {days.map((d, i) => {
-            const evs = data ? data.events.filter((e) => eventOn(e, d)).sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start.localeCompare(b.start)) : [];
+            const evs = data ? data.events.filter((e) => eventOn(e, d)).sort((a, b) => Number(showsAllDay(b)) - Number(showsAllDay(a)) || a.start.localeCompare(b.start)) : [];
             const mentions = data ? data.mentioned.filter((m) => mentionedOn(m, d)) : [];
             return (
               <div key={d.getTime()} className={`day card ${sameDay(d, today) ? "is-today" : ""}`}>
@@ -235,7 +235,7 @@ export function TodayView({ tick, onOpenMessage, onOpenCalendar, onMenu, onOpenS
                 {data && evs.length === 0 && mentions.length === 0 && <div className="muted small day-empty appear">Nothing planned</div>}
                 {evs.map((e) => (
                   <div key={e.id} className="day-ev appear" style={{ ["--ev" as string]: e.colour ?? "#3b82f6" }} title={e.calendar}>
-                    <span className="day-ev-time">{e.allDay ? "All day" : fmtTime(parseEventTime(e.start))}</span>
+                    <span className="day-ev-time">{showsAllDay(e) ? "All day" : fmtTime(parseEventTime(e.start))}</span>
                     <span className="day-ev-title">{e.title}{e.location && <span className="muted"> · {e.location}</span>}</span>
                   </div>
                 ))}
