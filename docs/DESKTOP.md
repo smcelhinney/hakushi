@@ -55,7 +55,7 @@ npm test             # unit tests
 npm run dist         # installers in desktop/release/
 ```
 
-`npm run dist` builds for the system you run it on: a `.dmg` and `.zip` on macOS (Apple silicon and Intel),
+`npm run dist` builds for the system you run it on: a `.dmg` each for Apple silicon and Intel Macs,
 an installer on Windows, an AppImage on Linux. The **Desktop app** GitHub workflow builds all three on every
 change to `desktop/` and attaches them to the run.
 

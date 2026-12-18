@@ -39,7 +39,6 @@ jobs:
           name: hakushi-desktop-${{ matrix.os }}
           path: |
             desktop/release/*.dmg
-            desktop/release/*.zip
             desktop/release/*.exe
             desktop/release/*.AppImage
           if-no-files-found: error
