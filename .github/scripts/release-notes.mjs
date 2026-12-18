@@ -14,9 +14,15 @@ try {
   // no earlier version tag: this is the first release
 }
 
+// MAC_NOTARISED is "true" when the Apple signing secrets are set, so the Mac app is signed and notarised.
+const mac =
+  process.env.MAC_NOTARISED === "true"
+    ? "`.dmg`, signed and notarised by Apple."
+    : `\`.dmg\`. The app isn't notarised: see [the desktop guide](${repoUrl}/blob/${tag}/docs/DESKTOP.md) for opening it the first time.`;
+
 const installers = `## Installers
 
-- **macOS (Apple silicon):** \`.dmg\`. The app isn't notarised: see [the desktop guide](${repoUrl}/blob/${tag}/docs/DESKTOP.md) for opening it the first time.
+- **macOS (Apple silicon):** ${mac}
 - **Windows:** \`.exe\` installer.
 - **Linux:** \`.AppImage\`.`;
 
