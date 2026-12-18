@@ -259,6 +259,7 @@ export const api = {
     req<{ brief: Brief | null; briefError: string | null }>("POST", "/today/brief", { start: start.toISOString(), tz, force }),
 
   todayBackground: (date: string) => req<{ background: Background | null }>("GET", `/today/background${qs({ date })}`),
+  nextBackground: (date: string) => req<{ background: Background }>("POST", "/today/background/next", { date }),
   backgroundSettings: () => req<BackgroundSettings>("GET", "/settings/background"),
   saveBackgroundSettings: (p: { enabled?: boolean; query?: string; unsplashKey?: string }) => req<BackgroundSettings>("PUT", "/settings/background", p),
 

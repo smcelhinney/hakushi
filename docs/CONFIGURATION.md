@@ -34,8 +34,20 @@ The settings:
 Only inbox mail in the sync window is triaged: the last 30 days, plus anything unread. Each message is triaged once.
 To re-run triage on one message, use **Re-run** in its AI panel.
 
+## Appearance
+Settings → Appearance, saved in each browser:
+- **Theme**: Hakushi (paper and ink, the default) or Classic (the original dark look). **Mode**: follow the system, or force light or dark.
+- **Accent**: a preset or any colour. It's adjusted per mode (darker on light grounds, lighter on dark) until text in it
+  passes WCAG AA (4.5:1). Hover and tint shades, and the text colour on accent fills, are derived from it.
+- **Density**: comfortable or compact (tighter rows in the message list, sidebar and Home screen).
+- **Font**: the theme's own (Outfit for Hakushi, the system font for Classic), Outfit, System, or Atkinson Hyperlegible. All bundled with the app.
+- **Custom colours**: override any surface, text, button or status colour, separately for light and dark. Pairs that
+  become hard to read are flagged with their contrast ratio. **Export**/**Import** a theme as JSON (the design system's
+  `tokens.json` shape, so a tokens file can be pasted in directly); **Reset to Hakushi** clears everything.
+
 ## Home screen
 - **Daily photo**: Lorem Picsum by default, which needs no key. Add an Unsplash access key to theme it with a search word.
+  **New photo** (next to the credit) swaps today's photo for another one matching your theme, or a random one without a key.
 - **Brief**: needs AI switched on and a Claude key.
 
 ## MCP

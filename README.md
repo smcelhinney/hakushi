@@ -51,7 +51,7 @@ and search your mail and calendar and write drafts. It can never send mail.
 </tr>
 <tr>
 <td><img src="docs/screenshots/settings-mcp-log.png" alt="Settings: MCP log"><br><sub>MCP call log</sub></td>
-<td><img src="docs/screenshots/settings-appearance.png" alt="Settings: Appearance"><br><sub>Appearance: Hakushi or Classic, light or dark</sub></td>
+<td><img src="docs/screenshots/settings-appearance.png" alt="Settings: Appearance"><br><sub>Appearance: theme, mode, accent, density, font and custom colours</sub></td>
 </tr>
 </table>
 </details>
@@ -70,7 +70,7 @@ and search your mail and calendar and write drafts. It can never send mail.
 - **Calendars** over CalDAV, with create/edit/delete and recurring events.
 - **Privacy**: remote images blocked by default (per-site allowlist), HTML mail in a sandboxed iframe, RFC 8058 one-click unsubscribe.
 - **MCP server**: list, search and read mail, list events, create drafts, and optionally mark read or archive. Every call is logged.
-- **Two themes**: Hakushi (paper and ink, the default) and Classic, each in light and dark.
+- **Two themes**: Hakushi (paper and ink, the default) and Classic, each in light and dark. Make them yours: accent colour, custom colours (import/export JSON), compact density and font.
 - Credentials and API keys encrypted at rest (AES-GCM) with a key that stays in your `.env`.
 
 Single user by design: one owner token, no accounts system, no telemetry.

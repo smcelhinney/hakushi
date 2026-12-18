@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import type { DB } from "../db.js";
 import type { Vault } from "../crypto.js";
 
@@ -14,7 +14,7 @@ export type Background = {
 
 export type BackgroundConfig = { enabled: boolean; query: string };
 const DEFAULTS: BackgroundConfig = { enabled: true, query: "landscape nature" };
-const UTM = "utm_source=unified_inbox&utm_medium=referral";
+const UTM = "utm_source=hakushi&utm_medium=referral";
 const withUtm = (u: string) => `${u}${u.includes("?") ? "&" : "?"}${UTM}`;
 
 /**
@@ -64,19 +64,33 @@ export class BackgroundService {
     return this.inflight.get(date)!;
   }
 
-  private async pick(date: string, cfg: BackgroundConfig): Promise<Background | null> {
+  /**
+   * Another photo for today, chosen at random (Unsplash with the configured theme when there's a key, else Picsum),
+   * replacing the cached one. Never returns the photo currently showing when there's an alternative.
+   */
+  async next(date: string): Promise<Background | null> {
+    const cfg = this.config();
+    if (!cfg.enabled) return null;
+    const cached = this.get("bg.cache");
+    const current = cached ? (JSON.parse(cached) as Background).url : null;
+    return this.pick(date, cfg, { random: true, avoid: current });
+  }
+
+  private async pick(date: string, cfg: BackgroundConfig, opts: { random?: boolean; avoid?: string | null } = {}): Promise<Background | null> {
     const keyEnc = this.get("bg.unsplash_key");
     let bg: Background | null = null;
     if (keyEnc) {
       try {
-        bg = await this.fromUnsplash(date, this.vault.decrypt(keyEnc), cfg.query);
+        const key = this.vault.decrypt(keyEnc);
+        bg = await this.fromUnsplash(date, key, cfg.query);
+        if (opts.avoid && bg.url === opts.avoid) bg = await this.fromUnsplash(date, key, cfg.query); // rare repeat: try once more
       } catch (err) {
         this.log(`unsplash background failed, using picsum: ${(err as Error).message}`);
       }
     }
     if (!bg) {
       try {
-        bg = await this.fromPicsum(date);
+        bg = await this.fromPicsum(date, opts);
       } catch (err) {
         this.log(`picsum background failed: ${(err as Error).message}`);
         return null;
@@ -113,17 +127,18 @@ export class BackgroundService {
     };
   }
 
-  private async fromPicsum(date: string): Promise<Background> {
-    // Deterministic per date: same photo all day, a different one tomorrow.
-    const h = createHash("sha256").update(date).digest();
+  private async fromPicsum(date: string, opts: { random?: boolean; avoid?: string | null } = {}): Promise<Background> {
+    // Deterministic per date (same photo all day, a different one tomorrow), unless asked for a random one.
+    const h = opts.random ? randomBytes(4) : createHash("sha256").update(date).digest();
     const page = 1 + (h[0]! % 10);
     const res = await this.fetchImpl(`https://picsum.photos/v2/list?page=${page}&limit=100`, { signal: AbortSignal.timeout(10_000) });
     if (!res.ok) throw new Error(`Picsum ${res.status}`);
     const list = ((await res.json()) as Array<{ id: string; author: string; width: number; height: number; url: string }>).filter(
       (p) => p.width >= p.height * 1.3,
     );
-    if (!list.length) throw new Error("no landscape photos");
-    const p = list[h.readUInt16BE(1) % list.length]!;
+    const choices = list.filter((p) => !opts.avoid || !opts.avoid.includes(`/id/${p.id}/`));
+    if (!choices.length) throw new Error("no landscape photos");
+    const p = choices[h.readUInt16BE(1) % choices.length]!;
     return {
       date,
       provider: "picsum",

@@ -37,6 +37,7 @@ cookie writes also need `X-UI: 1`). `GET /api/events` is a Server-Sent Events st
 - `GET /api/today?start=<local midnight ISO>&tz=<IANA>&days=4`: events, unread mail by group (needs_reply/people/bookings/updates/newsletters/spam/other), dates mentioned in mail, cached brief + `briefStale`
 - `POST /api/today/brief` `{start, tz, force?}`: write (or reuse) the AI brief; regenerates only when unread mail/events change
 - `GET /api/today/background?date=YYYY-MM-DD`: the day's photo (Unsplash API with a key, else Lorem Picsum), cached per date
+- `POST /api/today/background/next` `{date}`: swap the day's photo for another (random, themed by the photo query when there's an Unsplash key); it becomes the day's cached photo
 - `GET/PUT /api/settings/background` `{enabled?, query?, unsplashKey?}` (key write-only, encrypted)
 
 ## AI

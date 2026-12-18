@@ -26,6 +26,14 @@ export function todayRoutes(today: TodayService, bg?: BackgroundService) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return c.json({ error: "date=YYYY-MM-DD required" }, 400);
       return c.json({ background: await bg.forDate(date) });
     });
+    /** Swap today's photo for another (themed with an Unsplash key, random otherwise). */
+    app.post("/today/background/next", async (c) => {
+      const body = (await c.req.json().catch(() => null)) as { date?: unknown } | null;
+      const date = typeof body?.date === "string" ? body.date : "";
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return c.json({ error: "date (YYYY-MM-DD) required" }, 400);
+      const background = await bg.next(date);
+      return background ? c.json({ background }) : c.json({ error: "Couldn't fetch another photo right now." }, 502);
+    });
     app.get("/settings/background", (c) => c.json(bg.config()));
     app.put("/settings/background", async (c) => {
       const body = z
