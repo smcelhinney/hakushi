@@ -4,12 +4,12 @@ import { z } from "zod";
 import type { DB } from "../db.js";
 import type { Vault } from "../crypto.js";
 import type { ImapCredentials, ImapTester } from "../imap/test-connection.js";
-import { IMAP_PRESETS, SMTP_PRESETS } from "../imap/presets.js";
+import { IMAP_PRESETS, PRESET_NAMES, SMTP_PRESETS } from "../imap/presets.js";
 import type { SyncControl } from "../mail/sync-manager.js";
 
 const Creds = z
   .object({
-    preset: z.enum(["gmail", "spacemail"]).optional(),
+    preset: z.enum(PRESET_NAMES).optional(),
     imapHost: z.string().min(1).optional(),
     imapPort: z.number().int().positive().optional(),
     imapSecure: z.boolean().optional(),

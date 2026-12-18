@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { createTransport } from "nodemailer";
+import { appPasswordHint } from "../imap/presets.js";
 import MailComposer from "nodemailer/lib/mail-composer";
 import addressparser from "nodemailer/lib/addressparser";
 
@@ -119,7 +120,8 @@ export async function smtpSend(c: SmtpCreds, o: Outgoing, raw: Buffer) {
 export function describeSmtpError(err: unknown, host: string): string {
   const e = err as { code?: string; responseCode?: number; message?: string };
   if (e?.code === "EAUTH" || e?.responseCode === 535) {
-    return /gmail/i.test(host) ? "Sending failed: Gmail rejected the login (use an app password)." : "Sending failed: the mail server rejected the login.";
+    const hint = appPasswordHint(host);
+    return hint ? `Sending failed: the server rejected the login. ${hint}` : "Sending failed: the mail server rejected the login.";
   }
   if (e?.code === "ECONNECTION" || e?.code === "ETIMEDOUT" || e?.code === "ESOCKET") return `Couldn't reach the outgoing mail server (${host}).`;
   if (e?.responseCode && e.responseCode >= 500) return `The mail server refused the message: ${e.message}`;

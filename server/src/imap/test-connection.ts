@@ -1,4 +1,5 @@
 import { makeClient, type ClientExtras } from "./client.js";
+import { appPasswordHint } from "./presets.js";
 
 export type ImapCredentials = {
   host: string;
@@ -33,9 +34,8 @@ export async function testImapWith(creds: ImapCredentials, extras: ClientExtras 
 export function describeImapError(err: unknown, host: string): string {
   const e = err as { authenticationFailed?: boolean; code?: string; message?: string };
   if (e?.authenticationFailed) {
-    return /gmail|googlemail/i.test(host)
-      ? "Login failed. Gmail needs an app password (turn on 2-Step Verification first)."
-      : "Login failed. Check the username and password.";
+    const hint = appPasswordHint(host);
+    return hint ? `Login failed. ${hint}` : "Login failed. Check the username and password.";
   }
   if (e?.code === "ENOTFOUND") return "Server not found. Check the IMAP host.";
   if (e?.code === "ECONNREFUSED") return "Connection refused. Check the port and SSL setting.";

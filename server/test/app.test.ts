@@ -67,6 +67,12 @@ describe("accounts", () => {
     expect(vault.decrypt(stored.password_enc)).toBe("app-pass");
   });
 
+  it("adds an iCloud account with a separate username and STARTTLS sending", async () => {
+    const res = await call("POST", "/api/accounts", { preset: "icloud", email: "me@example.com", username: "me@icloud.com", password: "x" });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ imapHost: "imap.mail.me.com", username: "me@icloud.com", smtpHost: "smtp.mail.me.com", smtpPort: 587, smtpSecure: false });
+  });
+
   it("accepts a custom host", async () => {
     const res = await call("POST", "/api/accounts", {
       imapHost: "imap.example.com", imapPort: 143, imapSecure: false, email: "a@example.com", password: "p",

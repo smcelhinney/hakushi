@@ -298,6 +298,7 @@ input:focus { border-color: var(--accent); }
 .err-text { color: var(--danger); }
 .add-account { display: flex; flex-direction: column; gap: 12px; max-width: 460px; }
 .seg { display: inline-flex; background: var(--bg-list); border: 1px solid var(--border); border-radius: 9px; padding: 3px; align-self: flex-start; }
+.seg.wrap { flex-wrap: wrap; row-gap: 2px; }
 .seg button { padding: 5px 12px; border-radius: 6px; color: var(--muted); font-size: 13px; }
 .seg button.on { background: var(--primary); color: var(--on-primary); }
 .row-fields { display: flex; gap: 10px; align-items: flex-end; }

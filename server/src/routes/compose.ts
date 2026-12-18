@@ -6,6 +6,7 @@ import type { SyncControl } from "../mail/sync-manager.js";
 import type { MailStore } from "../mail/store.js";
 import { buildMessage, describeSmtpError, parseAddresses, smtpSend, smtpVerify, type Address, type SmtpCreds } from "../mail/send.js";
 import { HttpError } from "./mail.js";
+import { smtpSavesSent } from "../imap/presets.js";
 import type { DraftService } from "../mail/drafts.js";
 
 type AccountRow = {
@@ -143,7 +144,7 @@ export function composeRoutes(deps: { db: DB; vault: Vault; store: MailStore; sy
       return c.json({ error: describeSmtpError(err, a.smtp_host!) }, 502);
     }
     const s = sync.get(a.id);
-    let savedToSent = /(^|\.)gmail\.com$|googlemail/i.test(a.smtp_host!); // Gmail files sent mail itself
+    let savedToSent = smtpSavesSent(a.smtp_host!); // Gmail, Yahoo and AOL file sent mail themselves
     if (!savedToSent && s) {
       savedToSent = await s.appendToSent(raw).then(() => true, () => false);
     }
