@@ -55,9 +55,11 @@ npm test             # unit tests
 npm run dist         # installers in desktop/release/
 ```
 
-`npm run dist` builds for the system you run it on: a `.dmg` each for Apple silicon and Intel Macs,
+`npm run dist` builds for the system you run it on: a `.dmg` for Apple silicon Macs,
 an installer on Windows, an AppImage on Linux. The **Desktop app** GitHub workflow builds all three on every
 change to `desktop/` and attaches them to the run.
+
+Intel Macs aren't built by default; add `x64` to `build.mac.target[0].arch` in `desktop/package.json` to build one.
 
 The builds are **not signed**. On macOS, the first time you open the app, right-click it and choose **Open**
 (or allow it in System Settings → Privacy & Security). Windows SmartScreen may ask you to confirm too.
