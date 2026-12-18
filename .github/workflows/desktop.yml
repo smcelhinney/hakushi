@@ -22,8 +22,8 @@ jobs:
       run:
         working-directory: desktop
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -42,7 +42,7 @@ jobs:
         run: |
           codesign --verify --deep --strict --verbose=2 release/mac-arm64/Hakushi.app
           codesign -dv release/mac-arm64/Hakushi.app 2>&1 | grep -E "Signature|Identifier|Format"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: hakushi-desktop-${{ matrix.os }}
           path: |
