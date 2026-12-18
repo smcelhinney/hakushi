@@ -1,0 +1,72 @@
+# Desktop app
+
+`desktop/` is a small Electron app that opens your Hakushi server in its own window. It is a thin wrapper:
+the server serves the same web UI it serves to your browser, and the app adds a dock icon, an unread badge
+and a saved sign-in.
+
+## Using it
+
+1. Start the app. It asks for two things:
+   - **Server address**, for example `mail.example.com`. `https://` is added for you. Plain `http://` is
+     accepted only for addresses on your own network (`localhost`, `192.168.x.x`, `10.x.x.x`, `*.local` and
+     similar), so your key is never sent unencrypted over the internet.
+   - **Owner key**: `OWNER_TOKEN` from the server's `.env`.
+2. The app checks the address is a Hakushi server (`/health`), signs in, and opens your inbox.
+
+From then on it opens straight to your inbox. The **File** menu (the **Hakushi** menu on macOS) has:
+
+- **Change Server…**: connect to a different server. The current one stays open until the new one works.
+- **Sign Out**: removes the key from this computer and returns to the first screen. The address is kept.
+- **Open in Browser**: the same server in your default browser.
+
+If you rotate the owner key on the server, the app notices the next time a request is refused and asks for
+the new one.
+
+## Where the key is kept
+
+The key is encrypted with Electron's [safeStorage](https://www.electronjs.org/docs/latest/api/safe-storage)
+before it's written to the app's settings file:
+
+| System | Encrypted with |
+|---|---|
+| macOS | Your login Keychain |
+| Windows | DPAPI (your Windows account) |
+| Linux | The Secret Service (GNOME Keyring, KWallet). Without one, Electron falls back to a fixed key, which only hides the key from casual reading |
+
+The settings file lives in the app's data folder (`~/Library/Application Support/Hakushi` on macOS,
+`%APPDATA%\Hakushi` on Windows, `~/.config/Hakushi` on Linux).
+
+## Security
+
+- The server's pages run with `contextIsolation`, `sandbox` and no `nodeIntegration`, and get no preload
+  script: they can't reach Electron or Node.
+- The window only shows your server. Other links, including links in emails, open in your default browser.
+  Pop-ups and webviews are refused.
+- Permission requests are refused except notifications, clipboard writes and full screen, and only for your
+  server.
+
+## Building
+
+```bash
+cd desktop
+npm install          # also downloads Electron
+npm start            # build and run
+npm test             # unit tests
+npm run dist         # installers in desktop/release/
+```
+
+`npm run dist` builds for the system you run it on: a `.dmg` and `.zip` on macOS (Apple silicon and Intel),
+an installer on Windows, an AppImage on Linux. The **Desktop app** GitHub workflow builds all three on every
+change to `desktop/` and attaches them to the run.
+
+The builds are **not signed**. On macOS, the first time you open the app, right-click it and choose **Open**
+(or allow it in System Settings → Privacy & Security). Windows SmartScreen may ask you to confirm too.
+
+### End-to-end test
+
+`desktop/test/run-e2e.sh` starts a throwaway Hakushi server from the `localhost/hakushi` image (build it with
+`podman compose build`) and runs the real app against it in a container with a virtual display. It walks
+through onboarding, a wrong key, signing in, blocked navigation, signing back in after the session is lost,
+relaunching and signing out.
+
+The app icon is rendered from `brand/hakushi-icon.svg` by `tools/brand/make-app-icon.mjs`.

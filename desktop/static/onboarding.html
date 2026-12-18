@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect to Hakushi</title>
+<link rel="stylesheet" href="onboarding.css">
+</head>
+<body>
+<main>
+  <img class="mark on-light" src="mark.svg" alt="" width="45" height="60">
+  <img class="mark on-dark" src="mark-paper.svg" alt="" width="45" height="60">
+  <h1>Connect to your server</h1>
+  <p class="lede">Hakushi runs on a server you own. Enter its address and the owner key from its <code>.env</code> file.</p>
+  <p id="notice" class="notice" role="status" hidden></p>
+  <form id="form" novalidate>
+    <label for="server">Server address</label>
+    <input id="server" name="server" type="text" inputmode="url" autocomplete="url" autocapitalize="off" spellcheck="false" placeholder="mail.example.com" required>
+    <p class="hint">https:// is added for you. Plain http:// works only on your own network.</p>
+    <label for="key">Owner key</label>
+    <input id="key" name="key" type="password" autocomplete="current-password" spellcheck="false" required>
+    <p class="hint" id="keyhint">Saved in your system keychain. It never leaves this computer except to sign in to your server.</p>
+    <p id="error" class="error" role="alert" hidden></p>
+    <div class="actions">
+      <button id="cancel" type="button" class="btn" hidden>Cancel</button>
+      <button id="connect" type="submit" class="btn primary">Connect</button>
+    </div>
+  </form>
+</main>
+<script src="onboarding.js"></script>
+</body>
+</html>
