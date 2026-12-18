@@ -37,18 +37,43 @@ jobs:
         if: github.ref_type == 'tag'
         shell: bash
         run: npm version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
-      # Unsigned builds: macOS will ask you to allow the app the first time (see docs/DESKTOP.md).
-      - run: npm run dist
+      # Release (tag) builds of the Mac app are signed with the Developer ID certificate and notarised when
+      # the Apple secrets are set (see docs/DESKTOP.md). Every other build is ad-hoc signed: macOS then asks
+      # you to allow the app the first time.
+      - name: Build installers
+        shell: bash
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
-          # The Mac app is ad-hoc signed (no certificate). Without this, electron-builder skips signing on
+          # The ad-hoc Mac build has no certificate. Without this, electron-builder skips signing on
           # pull requests, and Apple silicon then reports the app as "damaged".
           CSC_FOR_PULL_REQUEST: "true"
+          MAC_CERT_P12: ${{ secrets.MAC_CERT_P12 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          if [ "$RUNNER_OS" = macOS ] && [ "$GITHUB_REF_TYPE" = tag ] && [ -n "$MAC_CERT_P12" ]; then
+            echo "Signing with the Developer ID certificate and notarising"
+            unset CSC_IDENTITY_AUTO_DISCOVERY CSC_FOR_PULL_REQUEST
+            export CSC_LINK="$MAC_CERT_P12" CSC_KEY_PASSWORD="$MAC_CERT_PASSWORD"
+            printf '%s' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
+            export APPLE_API_KEY="$RUNNER_TEMP/AuthKey.p8"
+            npm run dist:signed
+          else
+            unset APPLE_API_KEY_ID APPLE_API_ISSUER
+            npm run dist
+          fi
       - name: Check the Mac app is signed
         if: runner.os == 'macOS'
         run: |
-          codesign --verify --deep --strict --verbose=2 release/mac-arm64/Hakushi.app
-          codesign -dv release/mac-arm64/Hakushi.app 2>&1 | grep -E "Signature|Identifier|Format"
+          app=release/mac-arm64/Hakushi.app
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv "$app" 2>&1 | grep -E "Authority|Signature|Identifier|Format|TeamIdentifier"
+          if codesign -dv "$app" 2>&1 | grep -q "Authority=Developer ID Application"; then
+            xcrun stapler validate "$app"
+            spctl --assess --type execute --verbose=2 "$app"
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: hakushi-desktop-${{ matrix.os }}
