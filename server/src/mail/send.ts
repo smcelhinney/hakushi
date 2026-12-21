@@ -55,16 +55,17 @@ export type Outgoing = {
 
 /**
  * Build the raw message. Bcc stays out of the headers (it's only in the SMTP envelope), except for drafts,
- * which keep it so the draft reopens with its Bcc.
+ * which keep it so the draft reopens with its Bcc. `sentCopy` is the same message with its Bcc header, for the
+ * Sent folder, so you can still see whom you Bcc'd (as other mail clients do); it's never delivered.
  */
-export async function buildMessage(o: Outgoing, opts: { draft?: boolean } = {}): Promise<{ raw: Buffer; messageId: string }> {
+export async function buildMessage(o: Outgoing, opts: { draft?: boolean } = {}): Promise<{ raw: Buffer; sentCopy: Buffer; messageId: string }> {
   const domain = o.from.address.split("@")[1] ?? "localhost";
   const messageId = `<${Date.now().toString(36)}.${randomBytes(8).toString("hex")}@${domain}>`;
   const mail = new MailComposer({
     from: o.from,
     to: o.to,
     cc: o.cc.length ? o.cc : undefined,
-    bcc: opts.draft && o.bcc.length ? o.bcc : undefined,
+    bcc: o.bcc.length ? o.bcc : undefined,
     subject: o.subject,
     text: o.text,
     html: textToHtml(o.text),
@@ -75,9 +76,13 @@ export async function buildMessage(o: Outgoing, opts: { draft?: boolean } = {}):
     xMailer: false,
   });
   const node = mail.compile();
-  if (opts.draft) (node as unknown as { keepBcc: boolean }).keepBcc = true;
-  const raw = await new Promise<Buffer>((resolve, reject) => node.build((err, buf) => (err ? reject(err) : resolve(buf))));
-  return { raw, messageId };
+  const build = (keepBcc: boolean) => {
+    node.keepBcc = keepBcc;
+    return new Promise<Buffer>((resolve, reject) => node.build((err, buf) => (err ? reject(err) : resolve(buf))));
+  };
+  const raw = await build(!!opts.draft);
+  const sentCopy = opts.draft || !o.bcc.length ? raw : await build(true);
+  return { raw, sentCopy, messageId };
 }
 
 function transport(c: SmtpCreds) {

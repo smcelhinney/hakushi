@@ -91,9 +91,12 @@ describe("sending", () => {
     const [copy] = await admin.fetchAll("1", { envelope: true, flags: true, source: true });
     expect(copy!.envelope!.subject).toBe("Re: Lunch?");
     expect(copy!.flags!.has("\\Seen")).toBe(true);
+    // Our Sent copy keeps the Bcc (so you can see whom you Bcc'd); the delivered message never has it (see compose.test.ts).
     const sentHeaders = copy!.source!.toString().split(/\r?\n\r?\n/)[0]!;
-    expect(sentHeaders).not.toMatch(/^bcc:/im); // what we actually sent has no Bcc header
-    expect(sentHeaders).not.toContain("boss@example.com");
+    expect(sentHeaders).toMatch(/^bcc: boss@example\.com$/im);
+    expect(sent.json.messageId).toBe(copy!.envelope!.messageId);
+    const sentRow = db.prepare("SELECT id FROM messages WHERE message_id = ?").get(sent.json.messageId) as { id: number } | undefined;
+    if (sentRow) expect((await api("GET", `/api/messages/${sentRow.id}`)).json.bcc).toBe("boss@example.com");
     await admin.mailboxOpen("INBOX");
     for (let i = 0; i < 20; i++) {
       const [orig] = await admin.fetchAll("1", { flags: true });

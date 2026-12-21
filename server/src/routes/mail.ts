@@ -215,6 +215,25 @@ export function mailRoutes(deps: { db: DB; store: MailStore; sync: SyncControl }
     return c.json(withCursor(rows.map(toItem), q.data.limit));
   });
 
+  /**
+   * Bcc of a message you sent: what we recorded when sending it, else a Bcc header in its Sent copy.
+   * Never for mail you received: a Bcc header there isn't meant for you.
+   */
+  const sentBcc = (row: ListRow, messageId: string | null, header: string | null): string | null => {
+    if (messageId) {
+      const kept = db.prepare("SELECT bcc FROM sent_bcc WHERE account_id = ? AND message_id = ?").pluck().get(row.account_id, messageId) as string | undefined;
+      if (kept) return kept;
+    }
+    if (!header) return null;
+    const own = db
+      .prepare(
+        `SELECT 1 FROM messages m JOIN accounts a ON a.id = m.account_id JOIN folders f ON f.id = m.folder_id
+         WHERE m.id = ? AND (f.special_use = '\\Sent' OR lower(m.from_addr) = lower(a.email))`,
+      )
+      .get(row.id);
+    return own ? header : null;
+  };
+
   /** One message with its body. Downloads and caches the body the first time. */
   app.get("/messages/:id{[0-9]+}", async (c) => {
     const id = Number(c.req.param("id"));
@@ -234,8 +253,10 @@ export function mailRoutes(deps: { db: DB; store: MailStore; sync: SyncControl }
       const v = await sync.get(loc.account_id)?.fetchHeader(id, "list-unsubscribe-post").catch(() => null);
       if (v !== null && v !== undefined) db.prepare("UPDATE messages SET list_unsubscribe_post = ? WHERE id = ?").run(v, id);
     }
-    const body = db.prepare("SELECT body_text, body_html, message_id, list_unsubscribe, list_unsubscribe_post, attachments_json FROM messages WHERE id = ?").get(id) as {
+    const body = db.prepare("SELECT body_text, body_html, message_id, list_unsubscribe, list_unsubscribe_post, attachments_json, cc_addrs, bcc_addrs FROM messages WHERE id = ?").get(id) as {
       attachments_json: string | null;
+      cc_addrs: string | null;
+      bcc_addrs: string | null;
       body_text: string | null;
       body_html: string | null;
       message_id: string | null;
@@ -248,6 +269,8 @@ export function mailRoutes(deps: { db: DB; store: MailStore; sync: SyncControl }
       messageId: body.message_id,
       bodyText: body.body_text,
       bodyHtml: body.body_html,
+      cc: body.cc_addrs,
+      bcc: sentBcc(row, body.message_id, body.bcc_addrs),
       senderSite: siteOf(row.from_addr),
       imagesAllowed: images.allows(row.from_addr),
       unsubscribe: parseUnsubscribe(body.list_unsubscribe, body.list_unsubscribe_post),

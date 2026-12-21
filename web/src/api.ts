@@ -46,6 +46,9 @@ export type MessageItem = {
 
 export type MessageDetail = MessageItem & {
   messageId: string | null;
+  cc: string | null;
+  /** Only on mail you sent. */
+  bcc: string | null;
   bodyText: string | null;
   bodyHtml: string | null;
   senderSite: string | null;

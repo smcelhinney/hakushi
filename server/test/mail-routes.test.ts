@@ -154,3 +154,37 @@ describe("unsubscribe memory", () => {
     expect(((await (await app.request(`/api/messages/${b}`, { headers: h })).json()) as any).unsubscribed).toMatchObject({ status: "requested" });
   });
 });
+
+describe("Bcc on the message view", () => {
+  type Detail = { cc: string | null; bcc: string | null };
+  const detail = async (id: number) => (await (await call(`/api/messages/${id}`)).json()) as Detail;
+  const seed = (folderId: number, uid: number, over: Partial<MessageInsert>) => {
+    store.upsertMessages([msg(folderId, 1, uid, over)]);
+    const id = db.prepare("SELECT id FROM messages WHERE folder_id = ? AND uid = ?").pluck().get(folderId, uid) as number;
+    store.setBody(id, "x", null); // body cached, so no IMAP needed
+    return id;
+  };
+
+  it("shows the Bcc we recorded when sending, even though Gmail's Sent copy has no Bcc header", async () => {
+    const sent = store.folder(1, "[Gmail]/Sent Mail")!.id;
+    db.prepare("INSERT INTO sent_bcc (account_id, message_id, bcc) VALUES (1, '<sent-1@x>', 'Boss <boss@x.io>')").run();
+    const id = seed(sent, 40, { messageId: "<sent-1@x>", fromAddr: "Gmail@x", toAddrs: "a@x.io", ccAddrs: "c@x.io" });
+    expect(await detail(id)).toMatchObject({ cc: "c@x.io", bcc: "Boss <boss@x.io>" });
+  });
+
+  it("shows a Bcc header found in your own sent mail", async () => {
+    const sent = store.folder(1, "[Gmail]/Sent Mail")!.id;
+    const inbox = store.folder(1, "INBOX")!.id;
+    expect((await detail(seed(sent, 41, { bccAddrs: "boss@x.io" }))).bcc).toBe("boss@x.io"); // in Sent
+    expect((await detail(seed(inbox, 42, { fromAddr: "GMAIL@x", bccAddrs: "boss@x.io" }))).bcc).toBe("boss@x.io"); // from you, Bcc'd yourself
+  });
+
+  it("never shows Bcc on mail you received", async () => {
+    const inbox = store.folder(1, "INBOX")!.id;
+    expect((await detail(seed(inbox, 43, { fromAddr: "stranger@y.io", bccAddrs: "someone@else.io" }))).bcc).toBeNull();
+    // A recorded Bcc belongs to its own account only.
+    db.prepare("INSERT INTO sent_bcc (account_id, message_id, bcc) VALUES (2, '<other@x>', 'boss@x.io')").run();
+    expect((await detail(seed(inbox, 44, { messageId: "<other@x>", fromAddr: "stranger@y.io" }))).bcc).toBeNull();
+    expect((await detail(seed(inbox, 45, {}))).bcc).toBeNull();
+  });
+});
