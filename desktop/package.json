@@ -12,6 +12,7 @@
     "test": "vitest run",
     "e2e": "npm run build && node test/e2e.mjs",
     "dist": "npm run build && electron-builder --publish never",
+    "dist:signed": "npm run build && electron-builder --publish never --config electron-builder.signed.js",
     "postinstall": "install-electron"
   },
   "devDependencies": {

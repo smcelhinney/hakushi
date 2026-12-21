@@ -76,9 +76,10 @@ A tag with a suffix, such as `v0.2.0-beta.1`, is published as a pre-release.
 
 Intel Macs aren't built by default; add `x64` to `build.mac.target[0].arch` in `desktop/package.json` to build one.
 
-The builds are **not signed with an Apple Developer ID** (the Mac app has an ad-hoc signature, which Apple
-silicon needs to run it at all). macOS blocks apps downloaded from the internet that aren't notarised, so the
-first time:
+**Release builds** of the Mac app are signed with an Apple Developer ID and notarised by Apple once the signing
+secrets below are set, so they open like any other app. **Every other build** (`npm run dist`, and the workflow's
+builds of `main` and pull requests) has an ad-hoc signature only, which Apple silicon needs to run it at all.
+macOS blocks apps downloaded from the internet that aren't notarised, so the first time:
 
 1. Open the app. macOS says it "could not verify" Hakushi. Click **Done**.
 2. Open System Settings → Privacy & Security, scroll down and click **Open Anyway** next to Hakushi.
@@ -86,6 +87,34 @@ first time:
 Or, in Terminal: `xattr -dr com.apple.quarantine /Applications/Hakushi.app`
 
 Windows SmartScreen may ask you to confirm too.
+
+### Signing the Mac app
+
+Signing and notarising use a Developer ID, which is for apps distributed outside the Mac App Store: it needs an
+Apple Developer Program membership, not an App Store listing. Set five GitHub Actions secrets once; release builds
+then sign and notarise automatically (`npm run dist:signed`, configured in `desktop/electron-builder.signed.js`).
+Without them, releases stay ad-hoc signed.
+
+1. **Certificate.** In Xcode → Settings → Accounts → Manage Certificates, add a **Developer ID Application**
+   certificate (not "Apple Distribution", which is for the App Store). In Keychain Access, export it with its
+   private key as a `.p12` file with a password, then:
+
+   ```bash
+   base64 -i DeveloperID.p12 | gh secret set MAC_CERT_P12
+   gh secret set MAC_CERT_PASSWORD
+   ```
+
+2. **Notarisation key.** In App Store Connect → Users and Access → Integrations → App Store Connect API, create a
+   team key with **Developer** access and download the `.p8` file (you can download it only once). The page shows
+   its Key ID and the Issuer ID:
+
+   ```bash
+   gh secret set APPLE_API_KEY_P8 < AuthKey_XXXXXXXXXX.p8
+   gh secret set APPLE_API_KEY_ID
+   gh secret set APPLE_API_ISSUER
+   ```
+
+The next tag's Mac build is then signed, notarised and checked with `spctl`, and its release notes say so.
 
 ### End-to-end test
 

@@ -13,6 +13,7 @@ permissions:
 jobs:
   build:
     uses: ./.github/workflows/desktop.yml
+    secrets: inherit # the Apple signing secrets
 
   release:
     needs: build
@@ -35,6 +36,7 @@ jobs:
       - name: Write the release notes
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          MAC_NOTARISED: ${{ secrets.MAC_CERT_P12 != '' }}
         run: |
           npm install --prefix .github/scripts --no-save --no-package-lock --no-audit --no-fund @anthropic-ai/sdk@1
           node .github/scripts/release-notes.mjs
