@@ -73,6 +73,8 @@ a release for the tag with the installers attached. Its notes cover the changes 
 Claude summarises them when the repository has an `ANTHROPIC_API_KEY` Actions secret, and otherwise (or if that
 fails) they list the commits.
 A tag with a suffix, such as `v0.2.0-beta.1`, is published as a pre-release.
+Release builds of the Mac app run on a self-hosted runner with the labels `self-hosted`, `macOS` and `ARM64`, so
+one must be registered on the repository and online. Pull request and `main` builds stay on GitHub's runners.
 
 Intel Macs aren't built by default; add `x64` to `build.mac.target[0].arch` in `desktop/package.json` to build one.
 
