@@ -37,6 +37,8 @@ export type MessageInsert = {
   textPart: string | null;
   htmlPart: string | null;
   ccAddrs?: string | null;
+  /** Only present on your own sent mail in practice; the API shows it only for that. */
+  bccAddrs?: string | null;
   replyTo?: string | null;
   referencesHdr?: string | null;
   listUnsubscribePost?: string | null;
@@ -152,14 +154,14 @@ export class MailStore {
   upsertMessages(rows: MessageInsert[]) {
     const stmt = this.db.prepare(
       `INSERT INTO messages (account_id, folder_id, uid, message_id, thread_id, from_name, from_addr, to_addrs,
-         subject, date, internal_date, seen, flagged, has_attachments, list_unsubscribe, text_part, html_part, cc_addrs, reply_to, references_hdr, list_unsubscribe_post)
+         subject, date, internal_date, seen, flagged, has_attachments, list_unsubscribe, text_part, html_part, cc_addrs, bcc_addrs, reply_to, references_hdr, list_unsubscribe_post)
        VALUES (@accountId, @folderId, @uid, @messageId, @threadId, @fromName, @fromAddr, @toAddrs,
-         @subject, @date, @internalDate, @seen, @flagged, @hasAttachments, @listUnsubscribe, @textPart, @htmlPart, @ccAddrs, @replyTo, @referencesHdr, @listUnsubscribePost)
+         @subject, @date, @internalDate, @seen, @flagged, @hasAttachments, @listUnsubscribe, @textPart, @htmlPart, @ccAddrs, @bccAddrs, @replyTo, @referencesHdr, @listUnsubscribePost)
        ON CONFLICT (folder_id, uid) DO UPDATE SET seen = excluded.seen, flagged = excluded.flagged`,
     );
     this.db.transaction(() => {
       for (const r of rows) {
-        stmt.run({ ccAddrs: null, replyTo: null, referencesHdr: null, listUnsubscribePost: null, ...r, seen: r.seen ? 1 : 0, flagged: r.flagged ? 1 : 0, hasAttachments: r.hasAttachments ? 1 : 0 });
+        stmt.run({ ccAddrs: null, bccAddrs: null, replyTo: null, referencesHdr: null, listUnsubscribePost: null, ...r, seen: r.seen ? 1 : 0, flagged: r.flagged ? 1 : 0, hasAttachments: r.hasAttachments ? 1 : 0 });
       }
     })();
   }
@@ -217,17 +219,17 @@ export class MailStore {
     id: number,
     text: string | null,
     html: string | null,
-    extra: { cc?: string | null; replyTo?: string | null; references?: string | null; listUnsubscribe?: string | null; listUnsubscribePost?: string | null; attachments?: AttachmentInfo[] } = {},
+    extra: { cc?: string | null; bcc?: string | null; replyTo?: string | null; references?: string | null; listUnsubscribe?: string | null; listUnsubscribePost?: string | null; attachments?: AttachmentInfo[] } = {},
   ) {
     this.db
       .prepare(
         `UPDATE messages SET body_text = ?, body_html = ?, body_fetched = 1,
-           cc_addrs = COALESCE(cc_addrs, ?), reply_to = COALESCE(reply_to, ?), references_hdr = COALESCE(references_hdr, ?),
+           cc_addrs = COALESCE(cc_addrs, ?), bcc_addrs = COALESCE(bcc_addrs, ?), reply_to = COALESCE(reply_to, ?), references_hdr = COALESCE(references_hdr, ?),
            list_unsubscribe = COALESCE(list_unsubscribe, ?), list_unsubscribe_post = COALESCE(list_unsubscribe_post, ?),
            attachments_json = COALESCE(?, attachments_json), has_attachments = COALESCE(?, has_attachments) WHERE id = ?`,
       )
       .run(
-        text, html, extra.cc ?? null, extra.replyTo ?? null, extra.references ?? null, extra.listUnsubscribe ?? null, extra.listUnsubscribePost ?? null,
+        text, html, extra.cc ?? null, extra.bcc ?? null, extra.replyTo ?? null, extra.references ?? null, extra.listUnsubscribe ?? null, extra.listUnsubscribePost ?? null,
         extra.attachments ? JSON.stringify(extra.attachments) : null,
         extra.attachments ? (extra.attachments.some((a) => !a.inline) ? 1 : 0) : null,
         id,

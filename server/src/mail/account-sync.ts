@@ -456,7 +456,7 @@ export class AccountSync extends EventEmitter {
         // mailparser turns List-Unsubscribe into an object; the raw header line is what we store.
         const rawUnsub = parsed.headerLines.find((l) => l.key === "list-unsubscribe")?.line.replace(/^list-unsubscribe:\s*/i, "") ?? null;
         this.store.setBody(messageId, parsed.text ?? (html ? htmlToText(html) : null), html, {
-          cc: addr(parsed.cc), replyTo: addr(parsed.replyTo), references: refs,
+          cc: addr(parsed.cc), bcc: addr(parsed.bcc), replyTo: addr(parsed.replyTo), references: refs,
           listUnsubscribe: rawUnsub, listUnsubscribePost: hdr("list-unsubscribe-post"), attachments,
         });
       } finally {
@@ -765,6 +765,7 @@ function toRow(msg: FetchMessageObject, accountId: number, folderId: number): Me
     textPart: parts.text ?? null,
     htmlPart: parts.html ?? null,
     ccAddrs: formatAddresses(env.cc),
+    bccAddrs: formatAddresses(env.bcc),
     replyTo: formatAddresses(env.replyTo) ?? null,
     referencesHdr: headers["references"] ?? null,
     listUnsubscribePost: headers["list-unsubscribe-post"] ?? null,

@@ -216,6 +216,8 @@ export function Reader({ message, loading, error, onBack, onArchive, onMarkUnrea
               {message.from.name && <span className="muted small">&lt;{message.from.address}&gt;</span>}
             </div>
             <div className="muted small ellipsis">To: {message.to ?? "—"}</div>
+            {message.cc && <div className="muted small ellipsis">Cc: {message.cc}</div>}
+            {message.bcc && <div className="muted small ellipsis">Bcc: {message.bcc}</div>}
           </div>
           <div className="reader-date">
             <div className="muted small">{fullDate(message.date)}</div>

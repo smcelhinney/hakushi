@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { randomBytes } from "node:crypto";
 import { simpleParser } from "mailparser";
 import { openDb, type DB } from "../src/db.js";
@@ -7,6 +7,19 @@ import { createApp } from "../src/app.js";
 import { MailStore, type MessageInsert } from "../src/mail/store.js";
 import { buildMessage, parseAddresses, textToHtml } from "../src/mail/send.js";
 import type { SyncControl } from "../src/mail/sync-manager.js";
+
+const smtp = vi.hoisted(() => ({ sent: [] as Array<{ envelope: string[]; raw: string }> }));
+vi.mock("../src/mail/send.js", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../src/mail/send.js")>();
+  return {
+    ...real,
+    smtpSend: async (_c: unknown, o: { to: Array<{ address: string }>; cc: Array<{ address: string }>; bcc: Array<{ address: string }> }, raw: Buffer) => {
+      const envelope = [...o.to, ...o.cc, ...o.bcc].map((a) => a.address);
+      smtp.sent.push({ envelope, raw: raw.toString() });
+      return { accepted: envelope, rejected: [] };
+    },
+  };
+});
 
 describe("send helpers", () => {
   it("parses address lists and rejects junk", () => {
@@ -40,6 +53,21 @@ describe("send helpers", () => {
     expect(raw.toString()).not.toMatch(/secret@x\.io/i);
     expect(p.text).toContain("Sounds good.");
     expect(p.html).toContain("<blockquote");
+  });
+});
+
+describe("Sent copy", () => {
+  it("keeps the Bcc header for your Sent folder; the delivered message has none", async () => {
+    const base = { from: { name: "", address: "me@x.io" }, to: [{ name: "", address: "a@x.io" }], cc: [], bcc: [{ name: "Boss", address: "boss@x.io" }], subject: "s", text: "t" };
+    const { raw, sentCopy, messageId } = await buildMessage(base);
+    expect(raw.toString()).not.toContain("boss@x.io");
+    const copy = await simpleParser(sentCopy);
+    expect(copy.bcc).toMatchObject({ value: [{ name: "Boss", address: "boss@x.io" }] });
+    expect(copy.messageId).toBe(messageId);
+    expect(copy.text?.trim()).toBe("t");
+    // No Bcc: the Sent copy is just the message.
+    const plain = await buildMessage({ ...base, bcc: [] });
+    expect(plain.sentCopy).toBe(plain.raw);
   });
 });
 
@@ -120,5 +148,35 @@ describe("reply drafts", () => {
     expect(d.subject).toBe("Fwd: Lunch?");
     expect(d.text).toContain("---------- Forwarded message ---------\nFrom: Alice <alice@x.io>");
     expect(d.text).toContain("Original body");
+  });
+});
+
+describe("sending with Bcc", () => {
+  const TOKEN = "t".repeat(40);
+  const vault = createVault(randomBytes(32));
+
+  it("delivers without a Bcc header, but records the Bcc and keeps it in the Sent copy", async () => {
+    smtp.sent.length = 0;
+    const db = openDb(":memory:");
+    db.prepare("INSERT INTO accounts (name, email, imap_host, imap_port, username, password_enc, smtp_host, smtp_port) VALUES ('S', 'me@example.org', 'h', 993, 'u', ?, 'mail.example.org', 465)").run(vault.encrypt("p"));
+    const appended: string[] = [];
+    const fakeSync = { appendToSent: async (raw: Buffer) => void appended.push(raw.toString()), refresh() {}, markReplied: async () => {} };
+    const sync: SyncControl = { add() {}, async remove() {}, get: () => fakeSync as never, status: () => [], subscribe: () => () => {}, notify() {} };
+    const app = createApp({ backgroundFetch: null, db, vault, ownerToken: TOKEN, testImap: async () => ({ ok: true, folders: [] }), sync });
+    const r = await app.request("/api/send", {
+      method: "POST",
+      headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" },
+      body: JSON.stringify({ accountId: 1, to: ["a@x.io"], bcc: ["Boss <boss@x.io>", "hr@x.io"], subject: "Hi", text: "Hello" }),
+    });
+    const res = (await r.json()) as { ok: boolean; messageId: string; savedToSent: boolean };
+    expect(res).toMatchObject({ ok: true, savedToSent: true });
+
+    expect(smtp.sent).toHaveLength(1);
+    expect(smtp.sent[0]!.envelope).toEqual(["a@x.io", "boss@x.io", "hr@x.io"]);
+    expect(smtp.sent[0]!.raw).not.toContain("boss@x.io");
+
+    expect(db.prepare("SELECT bcc FROM sent_bcc WHERE account_id = 1 AND message_id = ?").pluck().get(res.messageId)).toBe("Boss <boss@x.io>, hr@x.io");
+    expect(appended).toHaveLength(1);
+    expect((await simpleParser(appended[0]!)).bcc).toMatchObject({ text: '"Boss" <boss@x.io>, hr@x.io' });
   });
 });

@@ -136,17 +136,21 @@ export function composeRoutes(deps: { db: DB; vault: Vault; store: MailStore; sy
       }
     }
     const out = { from: { name: a.from_name ?? "", address: a.email }, to, cc, bcc, subject: b.subject, text: b.text, inReplyTo, references };
-    const { raw, messageId } = await buildMessage(out);
+    const { raw, sentCopy, messageId } = await buildMessage(out);
     let result;
     try {
       result = await smtpSend(creds(a), out, raw);
     } catch (err) {
       return c.json({ error: describeSmtpError(err, a.smtp_host!) }, 502);
     }
+    // Remember the Bcc: Gmail's own Sent copy never has it, and it's only in the envelope otherwise.
+    if (bcc.length) {
+      db.prepare("INSERT OR REPLACE INTO sent_bcc (account_id, message_id, bcc) VALUES (?, ?, ?)").run(a.id, messageId, bcc.map(fmt).join(", "));
+    }
     const s = sync.get(a.id);
     let savedToSent = smtpSavesSent(a.smtp_host!); // Gmail, Yahoo and AOL file sent mail themselves
     if (!savedToSent && s) {
-      savedToSent = await s.appendToSent(raw).then(() => true, () => false);
+      savedToSent = await s.appendToSent(sentCopy).then(() => true, () => false);
     }
     if (b.replyTo && s) void s.markReplied(b.replyTo.messageId, b.replyTo.mode === "forward" ? "forwarded" : "answered");
     else if (inReplyTo && s) {

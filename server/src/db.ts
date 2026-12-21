@@ -257,6 +257,18 @@ const MIGRATIONS: string[] = [
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
   `,
+  // 15: Bcc on your own sent mail. SMTP never puts Bcc in the delivered headers, so Gmail's own Sent copy lacks it:
+  // sent_bcc remembers it per Message-ID. messages.bcc_addrs holds a Bcc header found in a Sent copy (ours, or another client's).
+  `
+  ALTER TABLE messages ADD COLUMN bcc_addrs TEXT;
+  CREATE TABLE sent_bcc (
+    account_id  INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    message_id  TEXT NOT NULL,            -- the Message-ID we generated, <...>
+    bcc         TEXT NOT NULL,            -- "Name <a@b>, c@d", like messages.cc_addrs
+    created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (account_id, message_id)
+  );
+  `,
 ];
 
 export function migrate(db: DB): void {
