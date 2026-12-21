@@ -19,7 +19,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-latest, windows-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
+    # Release (tag) builds of the Mac app run on the self-hosted Mac mini. Every other build, pull requests
+    # included, stays on GitHub's runners: the repo is public, so a pull request's code must never run on it.
+    runs-on: ${{ (matrix.os == 'macos-latest' && github.ref_type == 'tag') && fromJSON('["self-hosted", "macOS", "ARM64"]') || matrix.os }}
     defaults:
       run:
         working-directory: desktop
