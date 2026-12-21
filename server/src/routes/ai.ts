@@ -4,6 +4,12 @@ import { AiSettings, SUMMARY_MODELS } from "../ai/settings.js";
 import type { TriageService } from "../ai/triage.js";
 import { JevClient, JevError } from "../ai/jev.js";
 import { ClaudeSummariser, describeClaudeError } from "../ai/claude.js";
+import { stream } from "hono/streaming";
+import { AskTurns, ClaudeAsker, type Asker, type EmailForAsk } from "../ai/ask.js";
+import type { DB } from "../db.js";
+import type { MailStore } from "../mail/store.js";
+import type { SyncControl } from "../mail/sync-manager.js";
+import { htmlToText, type AttachmentInfo } from "../mail/mime.js";
 
 const Patch = z
   .object({
@@ -17,8 +23,21 @@ const Patch = z
   })
   .strict();
 
-export function aiRoutes(deps: { settings: AiSettings; triage: TriageService }) {
-  const { settings, triage } = deps;
+export type AiRouteDeps = {
+  settings: AiSettings;
+  triage: TriageService;
+  db: DB;
+  store: MailStore;
+  sync: SyncControl;
+  /** Tests swap in a fake. */
+  asker?: (apiKey: string) => Asker;
+};
+
+const AskBody = z.object({ turns: AskTurns }).strict();
+
+export function aiRoutes(deps: AiRouteDeps) {
+  const { settings, triage, db, store, sync } = deps;
+  const makeAsker = deps.asker ?? ((k: string) => new ClaudeAsker(k));
   const app = new Hono();
 
   const view = () => ({ ...settings.config(), keys: settings.hasKeys(), stats: triage.stats() });
@@ -66,6 +85,57 @@ export function aiRoutes(deps: { settings: AiSettings; triage: TriageService }) 
     } catch (err) {
       return c.json({ error: (err as Error).message }, 422);
     }
+  });
+
+  /**
+   * Ask AI: a question about one message, answered by Claude as a stream of JSON lines:
+   * {"type":"text","text":"…"} as it writes, then {"type":"done",content,refused,truncated} or {"type":"error",error}.
+   * Needs only an Anthropic key (not "Sort new mail with AI"); accounts excluded from AI are never sent.
+   */
+  app.post("/messages/:id{[0-9]+}/ask", async (c) => {
+    const key = settings.keys().claude;
+    if (!key) return c.json({ error: "No Anthropic API key set" }, 403);
+    const body = AskBody.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: "invalid", issues: body.error.issues }, 400);
+    const id = Number(c.req.param("id"));
+    const loc = store.messageLocation(id);
+    if (!loc) return c.json({ error: "not found" }, 404);
+    if (settings.config().excludedAccounts.includes(loc.account_id)) return c.json({ error: "This account is excluded from AI" }, 403);
+    if (!loc.body_fetched) {
+      const s = sync.get(loc.account_id);
+      if (!s) return c.json({ error: "That account isn't syncing right now" }, 409);
+      await s.fetchBody(id);
+    }
+    const m = db
+      .prepare("SELECT from_name, from_addr, to_addrs, cc_addrs, subject, date, body_text, body_html, attachments_json FROM messages WHERE id = ?")
+      .get(id) as {
+      from_name: string | null; from_addr: string | null; to_addrs: string | null; cc_addrs: string | null; subject: string | null;
+      date: string | null; body_text: string | null; body_html: string | null; attachments_json: string | null;
+    };
+    const email: EmailForAsk = {
+      from: m.from_name ? `${m.from_name} <${m.from_addr ?? ""}>` : (m.from_addr ?? ""),
+      to: m.to_addrs,
+      cc: m.cc_addrs,
+      subject: m.subject,
+      date: m.date,
+      attachments: (JSON.parse(m.attachments_json ?? "[]") as AttachmentInfo[]).filter((a) => !a.inline).map((a) => a.filename),
+      body: (m.body_text?.trim() ? m.body_text : m.body_html ? htmlToText(m.body_html) : "") ?? "",
+    };
+
+    c.header("content-type", "application/x-ndjson; charset=utf-8");
+    c.header("cache-control", "no-cache, no-transform");
+    c.header("x-accel-buffering", "no");
+    return stream(c, async (out) => {
+      const ctrl = new AbortController();
+      out.onAbort(() => ctrl.abort());
+      const send = (o: unknown) => out.write(`${JSON.stringify(o)}\n`);
+      try {
+        const r = await makeAsker(key).ask(email, body.data.turns, (text) => void send({ type: "text", text }), ctrl.signal);
+        await send({ type: "done", ...r });
+      } catch (err) {
+        if (!ctrl.signal.aborted) await send({ type: "error", error: describeClaudeError(err) });
+      }
+    });
   });
 
   return app;

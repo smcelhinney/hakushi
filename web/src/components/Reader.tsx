@@ -4,6 +4,7 @@ import { colourFor, fullDate, initials, splitAccountName, accountColour } from "
 import { renderEmail } from "../lib/sanitize";
 import { IconArchive, IconBack, IconBlock, IconClip, IconDownload, IconForward, IconImage, IconMail, IconReply, IconReplyAll, IconSparkle, LogoMark } from "./Icons";
 import { LoadingEnvelope } from "./LoadingEnvelope";
+import { AskPanel } from "./AskPanel";
 
 type Props = {
   /** After "Not spam": lets the app update the list and show what happened. */
@@ -18,6 +19,8 @@ type Props = {
   onMarkUnread: () => void;
   onReply: (mode: "reply" | "replyAll" | "forward") => void;
   onComposeTo: (to: string, subject: string, text: string, accountId: number) => void;
+  /** Show Ask AI: an Anthropic key is set and this account isn't excluded from AI. */
+  canAsk?: boolean;
 };
 
 const CATEGORY_LABEL: Record<string, string> = {
@@ -139,7 +142,10 @@ function UnsubscribeButton({ message, onComposeTo }: { message: MessageDetail; o
   );
 }
 
-export function Reader({ message, loading, error, onBack, onArchive, onMarkUnread, onReply, onComposeTo, onBlock, onNotSpam }: Props) {
+export function Reader({ message, loading, error, onBack, onArchive, onMarkUnread, onReply, onComposeTo, onBlock, onNotSpam, canAsk = false }: Props) {
+  // Stays open as you move between emails; each email has its own conversation.
+  const [askOpen, setAskOpen] = useState(false);
+  const showAsk = canAsk && askOpen;
   const [remoteFor, setRemoteFor] = useState<number | null>(null);
   // Sites allowed/blocked during this visit, so the banner updates without refetching the message.
   const [sitePref, setSitePref] = useState<Record<string, boolean>>({});
@@ -183,7 +189,8 @@ export function Reader({ message, loading, error, onBack, onArchive, onMarkUnrea
 
   const { label, email } = splitAccountName(message.accountName, "");
   return (
-    <section className="reader-pane" aria-label="Reader">
+    <section className="reader-pane split" aria-label="Reader">
+      <div className="reader-main">
       <header className="reader-toolbar">
         <button className="icon-btn mobile-only" onClick={onBack} aria-label="Back">
           <IconBack />
@@ -192,6 +199,17 @@ export function Reader({ message, loading, error, onBack, onArchive, onMarkUnrea
         <button className="icon-btn" onClick={() => onReply("replyAll")} title="Reply all (a)" aria-label="Reply all"><IconReplyAll /></button>
         <button className="icon-btn" onClick={() => onReply("forward")} title="Forward (f)" aria-label="Forward"><IconForward /></button>
         <div className="grow" />
+        {canAsk && (
+          <button
+            className={showAsk ? "icon-btn active" : "icon-btn"}
+            onClick={() => setAskOpen((o) => !o)}
+            title="Ask AI about this email"
+            aria-label="Ask AI"
+            aria-pressed={showAsk}
+          >
+            <IconSparkle />
+          </button>
+        )}
         {onBlock && message.from.address && (
           <button className="icon-btn" onClick={() => onBlock(message)} title="Block sender…" aria-label="Block sender">
             <IconBlock />
@@ -256,6 +274,8 @@ export function Reader({ message, loading, error, onBack, onArchive, onMarkUnrea
         referrerPolicy="no-referrer"
         srcDoc={rendered?.srcdoc}
       />
+      </div>
+      {canAsk && <AskPanel key={message.id} message={message} open={showAsk} onClose={() => setAskOpen(false)} />}
     </section>
   );
 }

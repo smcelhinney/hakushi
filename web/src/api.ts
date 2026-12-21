@@ -214,6 +214,42 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<T> 
   return data as T;
 }
 
+/** Ask AI: the conversation as the server takes it. Claude's answers go back as the content blocks it returned. */
+export type AskTurn = { role: "user"; content: string } | { role: "assistant"; content: unknown[] };
+export type AskEvent =
+  | { type: "text"; text: string }
+  | { type: "done"; content: unknown[]; refused: boolean; truncated: boolean }
+  | { type: "error"; error: string };
+
+/** Streams Claude's answer about one message: `onEvent` gets each JSON line as it arrives. */
+export async function askAboutMessage(id: number, turns: AskTurn[], onEvent: (e: AskEvent) => void, signal: AbortSignal): Promise<void> {
+  const res = await fetch(`/api/messages/${id}/ask`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "x-ui": "1", "content-type": "application/json" },
+    body: JSON.stringify({ turns }),
+    signal,
+  });
+  if (res.status === 401) onUnauthorized();
+  if (!res.ok || !res.body) {
+    const data = await res.json().catch(() => null);
+    throw new ApiError(res.status, data?.error ?? res.statusText);
+  }
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buf = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += value;
+    for (let i = buf.indexOf("\n"); i >= 0; i = buf.indexOf("\n")) {
+      const line = buf.slice(0, i).trim();
+      buf = buf.slice(i + 1);
+      if (line) onEvent(JSON.parse(line) as AskEvent);
+    }
+  }
+  if (buf.trim()) onEvent(JSON.parse(buf) as AskEvent);
+}
+
 const qs = (o: Record<string, string | number | undefined>) => {
   const p = new URLSearchParams();
   for (const [k, v] of Object.entries(o)) if (v !== undefined) p.set(k, String(v));
