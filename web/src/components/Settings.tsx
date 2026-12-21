@@ -226,6 +226,7 @@ function AiTab({ accounts }: { accounts: Account[] }) {
       <p className="muted small">
         New inbox mail is sorted by <strong>Jev</strong> (spam, category, needs a reply). <strong>Claude</strong> writes one-line summaries for
         personal mail, bookings and anything that needs a reply. The sender, subject and the first part of the message go to these providers.
+        With a Claude key, <strong>Ask AI</strong> in the reader answers questions about the open email; only then is that whole email sent to Claude.
       </p>
 
       <label className="check big">

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, ApiError, setUnauthorizedHandler, TABS, type AccountTree, type Draft, type Folder, type NotSpamResult, type MessageDetail, type MessageItem, type ReplyMode, type Tab, type TabCounts } from "./api";
+import { api, ApiError, setUnauthorizedHandler, TABS, type AccountTree, type AiSettings, type Draft, type Folder, type NotSpamResult, type MessageDetail, type MessageItem, type ReplyMode, type Tab, type TabCounts } from "./api";
 import { Login } from "./components/Login";
 import { Sidebar, type Dragging } from "./components/Sidebar";
 import { SelectionPanel } from "./components/SelectionPanel";
@@ -224,6 +224,11 @@ function Mail({ onSignOut }: { onSignOut: () => void }) {
   const [list, setList] = useState<ListState>(EMPTY_LIST);
   const [detail, setDetail] = useState<{ message: MessageDetail | null; loading: boolean; error: string | null }>({ message: null, loading: false, error: null });
   const [settingsOpen, setSettingsOpen] = useState<false | SettingsTab>(false);
+  // AI settings decide whether Ask AI shows. Read again whenever Settings closes, in case the key changed.
+  const [aiSettings, setAiSettings] = useState<AiSettings | null>(null);
+  useEffect(() => {
+    if (settingsOpen === false) void api.aiSettings().then(setAiSettings, () => setAiSettings(null));
+  }, [settingsOpen]);
   const [calTick, setCalTick] = useState(0);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const sticky = useRef(new Set<number>()); // read in this view, kept visible until you navigate away
@@ -755,6 +760,7 @@ function Mail({ onSignOut }: { onSignOut: () => void }) {
         onComposeTo={(to, subject, text, accountId) => setComposer({ draft: { accountId, to: [to], cc: [], subject, text }, error: null })}
         onBlock={(m) => setBlockReq({ kind: "single", address: m.from.address!, name: m.from.name, isNewsletter: !!m.unsubscribe })}
         onNotSpam={notSpamDone}
+        canAsk={!!aiSettings?.keys.claude && !!detail.message && !aiSettings.excludedAccounts.includes(detail.message.accountId)}
       />
       )}
 

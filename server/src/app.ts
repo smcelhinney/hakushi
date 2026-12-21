@@ -27,6 +27,7 @@ import type { CalStore } from "./cal/store.js";
 import type { CalendarManager } from "./cal/sync.js";
 import type { AiSettings } from "./ai/settings.js";
 import type { TriageService } from "./ai/triage.js";
+import type { Asker } from "./ai/ask.js";
 import { MailStore } from "./mail/store.js";
 import type { SyncControl } from "./mail/sync-manager.js";
 
@@ -38,7 +39,7 @@ export type AppDeps = {
   sync: SyncControl;
   /** Folder with the built web UI (index.html + assets). Omitted in tests. */
   webRoot?: string;
-  ai?: { settings: AiSettings; triage: TriageService };
+  ai?: { settings: AiSettings; triage: TriageService; asker?: (apiKey: string) => Asker };
   cal?: { store: CalStore; manager: CalendarManager; test: CalTester };
   /** fetch used for daily background photos; null disables backgrounds (tests). */
   backgroundFetch?: typeof fetch | null;
@@ -88,7 +89,7 @@ export function createApp(deps: AppDeps) {
   api.route("/", blocklistRoutes(blocklist));
   api.route("/", trustedRoutes({ db: deps.db, store, sync: deps.sync, blocklist }));
   api.route("/", eventRoutes(deps.sync));
-  if (deps.ai) api.route("/", aiRoutes(deps.ai));
+  if (deps.ai) api.route("/", aiRoutes({ ...deps.ai, db: deps.db, store, sync: deps.sync }));
   api.route("/", mcpSettingsRoutes(mcpSettings, oauth));
   if (deps.cal) api.route("/cal", calendarRoutes({ db: deps.db, vault: deps.vault, ...deps.cal }));
   api.route(
