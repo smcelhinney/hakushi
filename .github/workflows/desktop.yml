@@ -71,8 +71,8 @@ jobs:
         run: |
           app=release/mac-arm64/Hakushi.app
           codesign --verify --deep --strict --verbose=2 "$app"
-          codesign -dv "$app" 2>&1 | grep -E "Authority|Signature|Identifier|Format|TeamIdentifier"
-          if codesign -dv "$app" 2>&1 | grep -q "Authority=Developer ID Application"; then
+          codesign -dvv "$app" 2>&1 | grep -E "Authority|Signature|Identifier|Format|TeamIdentifier"
+          if codesign -dvv "$app" 2>&1 | grep -q "Authority=Developer ID Application"; then
             xcrun stapler validate "$app"
             spctl --assess --type execute --verbose=2 "$app"
           fi
