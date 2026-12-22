@@ -4,7 +4,7 @@ import { looksLikeEmail, matchScore, rank, searchEvents } from "./palette";
 
 const ev = (uid: string, title: string, start: string, extra: Partial<CalEvent> = {}): CalEvent => ({
   id: `${uid}-${start}`, objectId: 1, recurring: false, recurrenceId: null, uid, calendarId: 1, calendar: "Home", colour: null,
-  title, start, end: start, allDay: false, location: null, description: null, ...extra,
+  title, start, end: start, allDay: false, location: null, description: null, organizer: null, attendees: [], ...extra,
 });
 
 describe("palette matching", () => {

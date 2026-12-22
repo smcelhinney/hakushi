@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { expand } from "../src/cal/ics.js";
+import { inviteDetails, inviteIcs } from "../src/cal/invite.js";
 import { deleteOccurrenceIcs, editIcs, isRecurringIcs, newEventIcs } from "../src/cal/edit.js";
 
 const D = (s: string) => new Date(s);
@@ -61,5 +62,40 @@ describe("calendar editing", () => {
     const allDaySeries = newEventIcs({ title: "Birthday", start: "2026-12-16", end: "2026-12-17", allDay: true, repeat: "yearly" }).ics;
     const skipped = deleteOccurrenceIcs(allDaySeries, "2027-12-16");
     expect(expand(skipped, D("2026-01-01"), D("2029-01-01")).map((o) => o.start)).toEqual(["2026-12-16", "2028-12-16"]);
+  });
+
+  const me = { name: "Sam", address: "sam@example.com" };
+  const people = (ics: string) => expand(ics, D("2026-12-01"), D("2026-12-31"))[0]!.attendees.map((a) => [a.email, a.status, a.byServer]);
+
+  it("adds and removes invitees, keeping replies, and never asks the server to email them", () => {
+    const { ics } = newEventIcs({ title: "Call", start: "2026-12-17T09:00:00Z", end: "2026-12-17T09:30:00Z", invitees: { attendees: [{ name: "Bob, Jr", address: "Bob@example.com" }], organizer: me } });
+    expect(ics.replace(/\r\n /g, "")).toMatch(/ATTENDEE;CN="Bob, Jr";.*SCHEDULE-AGENT=CLIENT:mailto:Bob@example.com/);
+    const replied = ics.replace(/\r\n /g, "").replace("PARTSTAT=NEEDS-ACTION", "PARTSTAT=ACCEPTED");
+    const more = editIcs(replied, { invitees: { attendees: [{ name: "", address: "bob@example.com" }, { name: "", address: "cat@example.com" }, me], organizer: me } });
+    expect(people(more)).toEqual([["bob@example.com", "accepted", false], ["cat@example.com", "needs-action", false]]); // the organizer isn't an invitee
+    // Edits that don't mention invitees leave them alone; an empty list removes them and the organizer.
+    expect(people(editIcs(more, { title: "New title" }))).toHaveLength(2);
+    expect(editIcs(more, { invitees: { attendees: [], organizer: me } })).not.toMatch(/ATTENDEE|ORGANIZER/);
+  });
+
+  it("keeps invitees on an edited occurrence of a series", () => {
+    const series = editIcs(TZ_SERIES, { invitees: { attendees: [{ name: "", address: "bob@example.com" }], organizer: me } });
+    const moved = editIcs(series, { title: "Yoga (late)" }, { scope: "this", recurrenceId: "2026-12-09T18:00:00.000Z" });
+    expect(expand(moved, D("2026-12-01"), D("2026-12-31")).map((o) => o.attendees.length)).toEqual([1, 1, 1, 1]);
+  });
+
+  it("builds an invitation without reminders or server-only parameters", () => {
+    const series = editIcs(TZ_SERIES, { location: "Studio 2", invitees: { attendees: [{ name: "", address: "bob@example.com" }], organizer: me } });
+    const invite = inviteIcs(series).replace(/\r\n /g, "");
+    expect(invite).toMatch(/METHOD:REQUEST/);
+    expect(invite).toMatch(/BEGIN:VTIMEZONE/);
+    expect(invite).not.toMatch(/VALARM|SCHEDULE-/);
+    const d = inviteDetails(series, "Europe/Dublin");
+    expect(d).toMatchObject({ uid: "yoga", organizer: "sam@example.com", attendees: ["bob@example.com"] });
+    // Some ICU versions put a comma after the weekday.
+    expect(d.text.replace("day, ", "day ")).toBe("You're invited to: Yoga\n\nWhen: Wednesday 2 December 2026, 18:00 to 19:00 (Europe/Dublin), repeats weekly\nWhere: Studio 2");
+    const when = (start: string, end: string) => /When: (.*)/.exec(inviteDetails(newEventIcs({ title: "x", start, end, allDay: true }).ics, "America/New_York").text)![1]!.replaceAll("day, ", "day ");
+    expect(when("2026-12-24", "2026-12-25")).toBe("Thursday 24 December 2026 (all day)");
+    expect(when("2026-12-24", "2026-12-27")).toBe("Thursday 24 December 2026 to Saturday 26 December 2026");
   });
 });

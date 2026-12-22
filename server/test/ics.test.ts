@@ -31,7 +31,7 @@ describe("expand", () => {
       LOCATION:Main St
       END:VEVENT`);
     expect(expand(ics, D("2026-07-13"), D("2026-07-20"))).toEqual([
-      { uid: "a1", recurrenceId: null, title: "Dentist", start: "2026-07-15T08:00:00.000Z", end: "2026-07-15T09:00:00.000Z", allDay: false, location: "Main St", description: null },
+      { uid: "a1", recurrenceId: null, title: "Dentist", start: "2026-07-15T08:00:00.000Z", end: "2026-07-15T09:00:00.000Z", allDay: false, location: "Main St", description: null, organizer: null, attendees: [] },
     ]);
     expect(expand(ics, D("2026-07-16"), D("2026-07-20"))).toEqual([]);
   });

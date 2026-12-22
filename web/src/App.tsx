@@ -695,7 +695,7 @@ function Mail({ onSignOut }: { onSignOut: () => void }) {
       )}
 
       {view.kind === "calendar" && (
-        <CalendarView tick={calTick} focus={calFocus} onOpenSettings={() => setSettingsOpen("calendars")} onMenu={() => setDrawerOpen(true)} />
+        <CalendarView accounts={tree} tick={calTick} focus={calFocus} onOpenSettings={() => setSettingsOpen("calendars")} onMenu={() => setDrawerOpen(true)} />
       )}
 
       <MessageList

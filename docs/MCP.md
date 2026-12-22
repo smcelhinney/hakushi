@@ -16,7 +16,7 @@ the account's Drafts folder for you to review and send yourself.
 | `inbox_overview` | unread mail grouped by AI category |
 | `list_events` | calendar events in a date range |
 | `create_draft` | saves a draft (new or a reply), ending with a line that says it was drafted with AI; nothing is sent |
-| `create_event` | adds an event to one of your calendars; it can't invite anyone. **Off by default**, with the write tools below |
+| `create_event` | adds an event to one of your calendars; it can't invite anyone (you can, by editing the event in the app). **Off by default**, with the write tools below |
 | `mark_read`, `archive` | **off by default**; enable under Settings → AI → MCP → "Allow write tools" |
 
 Every call is logged with time, app, tool, arguments and result. See **Settings → AI → Log**.

@@ -125,6 +125,7 @@ export type McpSettings = {
   token?: string;
 };
 
+export type Invitee = { name: string | null; email: string; status: "accepted" | "declined" | "tentative" | "needs-action"; byServer: boolean; invitedAt?: string | null };
 export type CalEvent = {
   id: string;
   objectId: number;
@@ -140,9 +141,11 @@ export type CalEvent = {
   allDay: boolean;
   location: string | null;
   description: string | null;
+  organizer: { name: string | null; email: string } | null;
+  attendees: Invitee[];
 };
 export type Calendar = { id: number; name: string; colour: string | null; visible: boolean; accountId: number; accountName: string; events: number; writable: boolean };
-export type EventInput = { title?: string; start?: string; end?: string; allDay?: boolean; location?: string | null; description?: string | null };
+export type EventInput = { title?: string; start?: string; end?: string; allDay?: boolean; location?: string | null; description?: string | null; attendees?: string[]; inviteFrom?: number };
 export type CalAccount = {
   id: number;
   name: string;
@@ -293,6 +296,9 @@ export const api = {
   updateEvent: (objectId: number, e: EventInput & { scope: "all" | "this"; recurrenceId?: string | null }) => req<{ ok: true }>("PATCH", `/cal/events/${objectId}`, e),
   deleteEvent: (objectId: number, scope: "all" | "this", recurrenceId?: string | null) =>
     req<{ ok: true }>("DELETE", `/cal/events/${objectId}${qs({ scope, recurrenceId: recurrenceId ?? undefined })}`),
+  /** Email the saved event to these invitees. */
+  sendInvites: (objectId: number, to: string[], tz: string) =>
+    req<{ ok: true; sentAt: string; accepted: string[]; rejected: string[] }>("POST", `/cal/events/${objectId}/invites`, { to, tz }),
   calAccounts: () => req<CalAccount[]>("GET", "/cal/accounts"),
   addCalAccount: (a: { preset: "nextcloud" | "other"; serverUrl: string; username: string; password: string; name?: string }) =>
     req<{ id: number; calendars: string[] }>("POST", "/cal/accounts", a),
