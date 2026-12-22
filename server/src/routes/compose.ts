@@ -4,15 +4,10 @@ import type { DB } from "../db.js";
 import type { Vault } from "../crypto.js";
 import type { SyncControl } from "../mail/sync-manager.js";
 import type { MailStore } from "../mail/store.js";
-import { buildMessage, describeSmtpError, parseAddresses, smtpSend, smtpVerify, type Address, type SmtpCreds } from "../mail/send.js";
+import { buildMessage, describeSmtpError, parseAddresses, smtpSend, smtpVerify, type Address } from "../mail/send.js";
 import { HttpError } from "./mail.js";
-import { smtpSavesSent } from "../imap/presets.js";
+import { fileInSent, sendingAccount, smtpCreds, type SendingAccount } from "./smtp.js";
 import type { DraftService } from "../mail/drafts.js";
-
-type AccountRow = {
-  id: number; name: string; email: string; username: string; password_enc: string;
-  smtp_host: string | null; smtp_port: number | null; smtp_secure: number; from_name: string | null;
-};
 
 const Send = z.object({
   accountId: z.number().int(),
@@ -41,13 +36,8 @@ export function composeRoutes(deps: { db: DB; vault: Vault; store: MailStore; sy
   const { db, vault, store, sync, drafts } = deps;
   const app = new Hono();
 
-  const account = (id: number) => {
-    const a = db.prepare("SELECT id, name, email, username, password_enc, smtp_host, smtp_port, smtp_secure, from_name FROM accounts WHERE id = ?").get(id) as AccountRow | undefined;
-    if (!a) throw new HttpError(404, "account not found");
-    if (!a.smtp_host) throw new HttpError(422, "Set the outgoing (SMTP) server for this account in Settings → Accounts.");
-    return a;
-  };
-  const creds = (a: AccountRow): SmtpCreds => ({ host: a.smtp_host!, port: a.smtp_port ?? 465, secure: a.smtp_secure === 1, username: a.username, password: vault.decrypt(a.password_enc) });
+  const account = (id: number) => sendingAccount(db, id);
+  const creds = (a: SendingAccount) => smtpCreds(vault, a);
   const ownAddresses = () => new Set((db.prepare("SELECT lower(email) e FROM accounts").all() as { e: string }[]).map((r) => r.e));
 
   /** Prefilled reply / reply-all / forward: recipients, subject and the quoted original. */
@@ -148,10 +138,7 @@ export function composeRoutes(deps: { db: DB; vault: Vault; store: MailStore; sy
       db.prepare("INSERT OR REPLACE INTO sent_bcc (account_id, message_id, bcc) VALUES (?, ?, ?)").run(a.id, messageId, bcc.map(fmt).join(", "));
     }
     const s = sync.get(a.id);
-    let savedToSent = smtpSavesSent(a.smtp_host!); // Gmail, Yahoo and AOL file sent mail themselves
-    if (!savedToSent && s) {
-      savedToSent = await s.appendToSent(sentCopy).then(() => true, () => false);
-    }
+    const savedToSent = await fileInSent(sync, a, sentCopy);
     if (b.replyTo && s) void s.markReplied(b.replyTo.messageId, b.replyTo.mode === "forward" ? "forwarded" : "answered");
     else if (inReplyTo && s) {
       // A reopened reply draft: find the original by Message-ID to flag it answered.

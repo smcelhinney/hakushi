@@ -18,6 +18,7 @@ const CAL = `${BASE}/alice/write-${RUN}/`;
 const SERIES = `Standup-${RUN}`; // unique, so other test files' events on the same server never match
 const TOKEN = "t".repeat(40);
 const noSync: SyncControl = { add() {}, async remove() {}, get: () => undefined, status: () => [], subscribe: () => () => {}, notify() {} };
+const vault = createVault(randomBytes(32));
 let db: DB, store: CalStore, manager: CalendarManager, app: ReturnType<typeof createApp>, calendarId: number;
 
 const api = async (method: string, path: string, body?: unknown) => {
@@ -36,7 +37,6 @@ beforeAll(async () => {
   const mk = await fetch(CAL, { method: "MKCALENDAR", headers: { ...auth, "content-type": "application/xml" }, body: `<?xml version="1.0"?><C:mkcalendar xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:set><D:prop><D:displayname>Write test</D:displayname></D:prop></D:set></C:mkcalendar>` });
   expect(mk.status).toBe(201);
   db = openDb(":memory:");
-  const vault = createVault(randomBytes(32));
   store = new CalStore(db, vault);
   manager = new CalendarManager(store, () => {});
   db.prepare("INSERT INTO cal_accounts (name, server_url, username, password_enc) VALUES ('R', ?, 'alice', ?)").run(`${BASE}/`, vault.encrypt("pass"));
@@ -120,5 +120,50 @@ describe("calendar writes against Radicale", () => {
     expect(await find("Day off")).toMatchObject({ start: "2026-12-24", end: "2026-12-25", allDay: true });
     expect((await serverIcs()).some((s) => s.includes(`SUMMARY:Lunch-${RUN}`))).toBe(true);
     await client.close();
+  });
+
+  it("invites people by email, resends, and leaves other people's events alone", async () => {
+    const SMTP = process.env.SMTP_TEST_HOST ?? "ui-mailpit";
+    const sam = `sam-${RUN}@example.com`;
+    const accountId = Number(db.prepare(`INSERT INTO accounts (name, email, imap_host, imap_port, username, password_enc, smtp_host, smtp_port, smtp_secure, from_name)
+      VALUES ('Sam', ?, 'imap.example.com', 993, 'sam', ?, ?, 1025, 0, 'Sam Test')`).run(sam, vault.encrypt("pass"), SMTP).lastInsertRowid);
+    const post = (path: string, body: unknown, method = "POST") => api(method, path, body);
+    const mails = async () => {
+      const q = encodeURIComponent(`from:${sam}`);
+      const list = ((await (await fetch(`http://${SMTP}:8025/api/v1/search?query=${q}`)).json()) as any).messages as any[];
+      return Promise.all(list.map(async (m) => ({ subject: m.Subject, to: m.To.map((t: any) => t.Address).sort(), raw: await (await fetch(`http://${SMTP}:8025/api/v1/message/${m.ID}/raw`)).text() })));
+    };
+
+    // Created without invitees (as an MCP client would), then invited from the editor.
+    const title = `Review-${RUN}`;
+    const { json: { objectId } } = await post("/api/cal/events", { calendarId, title, start: "2026-12-22T09:00:00Z", end: "2026-12-22T10:00:00Z" });
+    expect((await post(`/api/cal/events/${objectId}/invites`, {})).status).toBe(400); // nobody to invite
+    const patch = (body: object) => post(`/api/cal/events/${objectId}`, body, "PATCH");
+    expect((await patch({ attendees: ["not an address"], inviteFrom: accountId })).status).toBe(400);
+    expect((await patch({ attendees: ["bob@example.com"] })).status).toBe(400); // no account chosen
+    expect((await patch({ attendees: ["Bob <bob@example.com>", "cat@example.com"], inviteFrom: accountId })).status).toBe(200);
+    expect(await mails()).toHaveLength(0); // saving alone emails nobody
+    expect((await serverIcs()).find((s) => s.includes(title))!.replace(/\r?\n /g, "").match(/SCHEDULE-AGENT=CLIENT/g)).toHaveLength(2);
+
+    const sent = await post(`/api/cal/events/${objectId}/invites`, { tz: "Europe/Dublin" });
+    expect(sent.json).toMatchObject({ ok: true, rejected: [] });
+    const [first] = await mails();
+    expect(first).toMatchObject({ subject: `Invitation: ${title}`, to: ["bob@example.com", "cat@example.com"] });
+    expect(first!.raw).toMatch(/Content-Type: text\/calendar;[^]*?method=REQUEST/i);
+
+    // Resend to one person; addresses that aren't on the event are never emailed.
+    expect((await post(`/api/cal/events/${objectId}/invites`, { to: ["bob@example.com", "stranger@example.com"] })).status).toBe(200);
+    const all = await mails();
+    expect(all).toHaveLength(2);
+    expect(all.find((m) => m.subject === `Updated invitation: ${title}`)!.to).toEqual(["bob@example.com"]);
+    const listed = (await events()).find((e) => e.title === title);
+    expect(listed.attendees.map((a: any) => [a.email, !!a.invitedAt])).toEqual([["bob@example.com", true], ["cat@example.com", true]]);
+
+    // An event organised by someone else can't be changed or sent on their behalf.
+    const theirs = store.object(objectId)!;
+    db.prepare("UPDATE cal_objects SET ics = ? WHERE id = ?").run(theirs.ics.replace(/\r?\n /g, "").replace(`mailto:${sam}`, "mailto:boss@example.net"), objectId);
+    expect((await patch({ attendees: [] })).status).toBe(403);
+    expect((await post(`/api/cal/events/${objectId}/invites`, {})).status).toBe(403);
+    expect(await mails()).toHaveLength(2);
   });
 });

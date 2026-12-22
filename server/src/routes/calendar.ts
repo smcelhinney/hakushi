@@ -5,7 +5,13 @@ import type { Vault } from "../crypto.js";
 import type { CalStore } from "../cal/store.js";
 import { CalWriteError, calWrite, type CalendarManager, type CalCreds } from "../cal/sync.js";
 import { createEvent, READ_ONLY_CALENDAR } from "../cal/create.js";
-import { deleteOccurrenceIcs, editIcs } from "../cal/edit.js";
+import { deleteOccurrenceIcs, editIcs, type Invitees } from "../cal/edit.js";
+import { inviteDetails, inviteIcs } from "../cal/invite.js";
+import type { SyncControl } from "../mail/sync-manager.js";
+import { buildMessage, describeSmtpError, parseAddresses, smtpSend } from "../mail/send.js";
+import { fileInSent, sendingAccount, smtpCreds } from "./smtp.js";
+import { HttpError } from "./mail.js";
+import { validTz } from "./today.js";
 
 export type CalTester = (c: CalCreds) => Promise<{ ok: true; calendars: string[] } | { ok: false; error: string }>;
 
@@ -26,8 +32,8 @@ export function normaliseServerUrl(url: string, preset: string): string {
 
 const Range = z.object({ start: z.string().datetime({ offset: true }).or(z.string().date()), end: z.string().datetime({ offset: true }).or(z.string().date()) });
 
-export function calendarRoutes(deps: { db: DB; vault: Vault; store: CalStore; manager: CalendarManager; test: CalTester }) {
-  const { db, vault, store, manager, test } = deps;
+export function calendarRoutes(deps: { db: DB; vault: Vault; store: CalStore; manager: CalendarManager; test: CalTester; sync: SyncControl }) {
+  const { db, vault, store, manager, test, sync } = deps;
   const app = new Hono();
 
   app.get("/accounts", (c) => {
@@ -101,7 +107,8 @@ export function calendarRoutes(deps: { db: DB; vault: Vault; store: CalStore; ma
     const from = new Date(q.data.start);
     const to = new Date(q.data.end);
     if (!(to > from) || to.getTime() - from.getTime() > 400 * 86_400_000) return c.json({ error: "range must be positive and at most ~13 months" }, 400);
-    return c.json(store.occurrences(from, to));
+    const sent = new Map((db.prepare("SELECT uid, email, sent_at FROM event_invites").all() as { uid: string; email: string; sent_at: string }[]).map((r) => [`${r.uid} ${r.email}`, r.sent_at]));
+    return c.json(store.occurrences(from, to).map((e) => ({ ...e, attendees: e.attendees.map((a) => ({ ...a, invitedAt: sent.get(`${e.uid} ${a.email}`) ?? null })) })));
   });
 
   // ---------- writing events ----------
@@ -113,21 +120,46 @@ export function calendarRoutes(deps: { db: DB; vault: Vault; store: CalStore; ma
     allDay: z.boolean().optional(),
     location: z.string().max(500).nullable().optional(),
     description: z.string().max(20_000).nullable().optional(),
+    attendees: z.array(z.string().max(500)).max(100).optional(), // everyone invited, "Name <a@b>" or "a@b"
+    inviteFrom: z.number().int().optional(), // the mail account that invites them, if nobody is invited yet
   });
+  const ownAccount = (email: string) => (db.prepare("SELECT id FROM accounts WHERE lower(email) = ? ORDER BY id").get(email.toLowerCase()) as { id: number } | undefined)?.id;
+  const NOT_ORGANIZER = "Only the organiser can change who's invited.";
+  /** Check the invitee list. `organizer` is the event's current one, who has to be the owner. */
+  const invitees = (attendees: string[] | undefined, inviteFrom: number | undefined, organizer: string | null): Invitees | undefined => {
+    if (!attendees) return undefined;
+    let list;
+    try {
+      list = parseAddresses(attendees);
+    } catch (err) {
+      throw new CalWriteError(400, (err as Error).message);
+    }
+    const from = organizer ? ownAccount(organizer) : inviteFrom;
+    if (organizer && !from) throw new CalWriteError(403, NOT_ORGANIZER);
+    if (!from) {
+      if (list.length) throw new CalWriteError(400, "Choose the mail account to invite people from.");
+      return undefined;
+    }
+    const a = sendingAccount(db, from);
+    return { attendees: list, organizer: { name: a.from_name ?? "", address: a.email } };
+  };
   const writer = (accountId: number) => {
     const creds = store.creds(accountId);
     if (!creds) throw new CalWriteError(404, "calendar account not found");
     return calWrite(creds);
   };
-  const fail = (c: Context, err: unknown) =>
-    c.json({ error: (err as Error).message }, (err instanceof CalWriteError && [400, 403, 404, 409, 412].includes(err.status) ? err.status : 502) as 502);
+  const fail = (c: Context, err: unknown) => {
+    if (err instanceof HttpError) throw err; // app.onError answers these
+    return c.json({ error: (err as Error).message }, (err instanceof CalWriteError && [400, 403, 404, 409, 412].includes(err.status) ? err.status : 502) as 502);
+  };
 
   app.post("/events", async (c) => {
     const body = Fields.extend({ calendarId: z.number().int(), title: z.string().min(1).max(500), start: When, end: When, repeat: z.enum(["none", "daily", "weekly", "monthly", "yearly"]).default("none") }).safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: "invalid", issues: body.error.issues }, 400);
     try {
-      const { calendarId, ...event } = body.data;
-      return c.json({ ok: true, objectId: await createEvent(store, manager, calendarId, event) }, 201);
+      const { calendarId, attendees, inviteFrom, ...event } = body.data;
+      const people = invitees(attendees, inviteFrom, null);
+      return c.json({ ok: true, objectId: await createEvent(store, manager, calendarId, { ...event, invitees: people }) }, 201);
     } catch (err) {
       return fail(c, err);
     }
@@ -140,8 +172,10 @@ export function calendarRoutes(deps: { db: DB; vault: Vault; store: CalStore; ma
     if (!obj) return c.json({ error: "event not found" }, 404);
     if (READ_ONLY_CALENDAR.test(obj.calendar_url)) return c.json({ error: "This calendar is read-only." }, 403);
     try {
-      const { scope, recurrenceId, ...fields } = body.data;
-      const ics = editIcs(obj.ics, fields, { scope, recurrenceId });
+      const { scope, recurrenceId, attendees, inviteFrom, ...fields } = body.data;
+      if (attendees && scope === "this") return c.json({ error: "Invitees belong to the whole series. Change all events instead." }, 400);
+      const people = attendees && invitees(attendees, inviteFrom, inviteDetails(obj.ics, "UTC").organizer);
+      const ics = editIcs(obj.ics, { ...fields, invitees: people }, { scope, recurrenceId });
       const w = await writer(obj.account_id);
       const res = await w.update(obj.url, obj.etag, ics);
       store.putObject(obj.calendar_id, obj.url, res.etag, ics);
@@ -173,6 +207,43 @@ export function calendarRoutes(deps: { db: DB; vault: Vault; store: CalStore; ma
     } catch (err) {
       return fail(c, err);
     }
+  });
+
+  /**
+   * Email the event, as last saved, to its invitees (all of them, or those in `to`). Only the web app calls this:
+   * MCP clients can't invite anyone.
+   */
+  app.post("/events/:objectId{[0-9]+}/invites", async (c) => {
+    const body = z.object({ to: z.array(z.string().max(320)).optional(), tz: z.string().max(64).default("UTC") }).safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: "invalid", issues: body.error.issues }, 400);
+    const obj = store.object(Number(c.req.param("objectId")));
+    if (!obj) return c.json({ error: "event not found" }, 404);
+    const event = inviteDetails(obj.ics, validTz(body.data.tz));
+    const from = event.organizer ? ownAccount(event.organizer) : undefined;
+    if (event.organizer && !from) return c.json({ error: NOT_ORGANIZER }, 403);
+    const wanted = body.data.to && new Set(body.data.to.map((a) => a.toLowerCase()));
+    const to = event.attendees.filter((a) => !wanted || wanted.has(a));
+    if (!from || !to.length) return c.json({ error: "Nobody to invite." }, 400);
+    const account = sendingAccount(db, from);
+    const already = db.prepare("SELECT 1 FROM event_invites WHERE uid = ? AND email = ?");
+    const update = to.every((a) => already.get(event.uid, a));
+    const out = {
+      from: { name: account.from_name ?? "", address: account.email }, to: to.map((address) => ({ name: "", address })), cc: [], bcc: [],
+      subject: `${update ? "Updated invitation" : "Invitation"}: ${event.title}`, text: event.text, invite: inviteIcs(obj.ics),
+    };
+    const { raw, sentCopy } = await buildMessage(out);
+    let result;
+    try {
+      result = await smtpSend(smtpCreds(vault, account), out, raw);
+    } catch (err) {
+      return c.json({ error: describeSmtpError(err, account.smtp_host!) }, 502);
+    }
+    const sentAt = new Date().toISOString();
+    const record = db.prepare("INSERT INTO event_invites (uid, email, sent_at) VALUES (?, ?, ?) ON CONFLICT (uid, email) DO UPDATE SET sent_at = excluded.sent_at");
+    for (const a of result.accepted) record.run(event.uid, a.toLowerCase(), sentAt);
+    await fileInSent(sync, account, sentCopy);
+    sync.get(account.id)?.refresh();
+    return c.json({ ok: true, sentAt, accepted: result.accepted, rejected: result.rejected });
   });
 
   app.post("/sync", async (c) => {

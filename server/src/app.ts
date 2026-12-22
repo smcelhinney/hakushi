@@ -91,7 +91,7 @@ export function createApp(deps: AppDeps) {
   api.route("/", eventRoutes(deps.sync));
   if (deps.ai) api.route("/", aiRoutes({ ...deps.ai, db: deps.db, store, sync: deps.sync }));
   api.route("/", mcpSettingsRoutes(mcpSettings, oauth));
-  if (deps.cal) api.route("/cal", calendarRoutes({ db: deps.db, vault: deps.vault, ...deps.cal }));
+  if (deps.cal) api.route("/cal", calendarRoutes({ db: deps.db, vault: deps.vault, sync: deps.sync, ...deps.cal }));
   api.route(
     "/",
     todayRoutes(

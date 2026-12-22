@@ -9,7 +9,7 @@ const Q = z.object({
   tz: z.string().max(64).default("UTC"),
 });
 
-const validTz = (tz: string) => {
+export const validTz = (tz: string) => {
   try {
     new Intl.DateTimeFormat("en", { timeZone: tz });
     return tz;

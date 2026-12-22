@@ -46,7 +46,9 @@ folder (created if missing).
 - `GET /api/cal/calendars` · `PATCH /api/cal/calendars/:id` `{visible?, colour?}`
 - `GET /api/cal/events?start=&end=`: expanded occurrences (recurrence, exceptions, timezones) for visible calendars
 - `POST /api/cal/sync`
-- `POST /api/cal/events` `{calendarId, title, start, end, allDay?, location?, description?, repeat?}` · `PATCH /api/cal/events/:objectId` `{…fields, scope: all|this, recurrenceId?}` · `DELETE /api/cal/events/:objectId?scope=all|this&recurrenceId=` (If-Match; 412 if changed elsewhere)
+- `POST /api/cal/events` `{calendarId, title, start, end, allDay?, location?, description?, repeat?, attendees?, inviteFrom?}` · `PATCH /api/cal/events/:objectId` `{…fields, scope: all|this, recurrenceId?}` · `DELETE /api/cal/events/:objectId?scope=all|this&recurrenceId=` (If-Match; 412 if changed elsewhere)
+  - `attendees` is everyone invited (`"Name <a@b>"` or `"a@b"`) and replaces the list; `inviteFrom` is the mail account that invites them, needed for the first invitee. Only the organizer can change the list, and only for a whole series. Saving emails nobody.
+- `POST /api/cal/events/:objectId/invites` `{to?, tz?}` → `{sentAt, accepted, rejected}`: email the saved event to its invitees (or those in `to`) as a calendar invitation, from the organizer's account
 
 ## Today
 - `GET /api/today?start=<local midnight ISO>&tz=<IANA>&days=4`: events, unread mail by group (needs_reply/people/bookings/updates/newsletters/spam/other), dates mentioned in mail, cached brief + `briefStale`

@@ -3,10 +3,10 @@ import { api, type AccountTree, type Draft } from "../api";
 import { accountColour, splitAccountName } from "../lib/format";
 import { IconClose } from "./Icons";
 
-const splitList = (s: string) => s.split(/[,;](?![^<]*>)/).map((x) => x.trim()).filter(Boolean);
+export const splitList = (s: string) => s.split(/[,;](?![^<]*>)/).map((x) => x.trim()).filter(Boolean);
 
 /** Address field with suggestions for the word being typed (people you've had mail from). */
-function RecipientInput({ label, value, onChange, autoFocus }: { label: string; value: string; onChange: (v: string) => void; autoFocus?: boolean }) {
+export function RecipientInput({ label, value, onChange, autoFocus, placeholder }: { label: string; value: string; onChange: (v: string) => void; autoFocus?: boolean; placeholder?: string }) {
   const [suggestions, setSuggestions] = useState<Array<{ label: string }>>([]);
   const [active, setActive] = useState(0);
   const current = value.split(/[,;]/).pop()?.trim() ?? "";
@@ -28,6 +28,7 @@ function RecipientInput({ label, value, onChange, autoFocus }: { label: string; 
         <input
           value={value}
           autoFocus={autoFocus}
+          placeholder={placeholder}
           autoComplete="off"
           spellCheck={false}
           onChange={(e) => onChange(e.target.value)}

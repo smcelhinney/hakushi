@@ -51,6 +51,8 @@ export type Outgoing = {
   text: string;
   inReplyTo?: string | null;
   references?: string[];
+  /** A calendar invitation (iCalendar with METHOD:REQUEST) that mail apps show with Accept / Decline. */
+  invite?: string;
 };
 
 /**
@@ -72,6 +74,7 @@ export async function buildMessage(o: Outgoing, opts: { draft?: boolean } = {}):
     messageId,
     inReplyTo: o.inReplyTo ?? undefined,
     references: o.references?.length ? o.references : undefined,
+    icalEvent: o.invite ? { method: "REQUEST", filename: "invite.ics", content: o.invite } : undefined,
     date: new Date(),
     xMailer: false,
   });

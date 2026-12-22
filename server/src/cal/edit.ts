@@ -1,5 +1,7 @@
 import ICAL from "ical.js";
 import { randomUUID } from "node:crypto";
+import type { Address } from "../mail/send.js";
+import { calAddress } from "./ics.js";
 
 export type EventFields = {
   title?: string;
@@ -8,7 +10,10 @@ export type EventFields = {
   allDay?: boolean;
   location?: string | null;
   description?: string | null;
+  invitees?: Invitees;
 };
+/** Everyone invited (replaces the current list), and who invites them if the event has no organizer yet. */
+export type Invitees = { attendees: Address[]; organizer: Address };
 export type Repeat = "none" | "daily" | "weekly" | "monthly" | "yearly";
 
 const PRODID = "-//Hakushi//EN";
@@ -48,6 +53,29 @@ function setText(c: ICAL.Component, name: string, v: string | null | undefined) 
   if (v !== null && v !== "") c.addPropertyWithValue(name, v);
 }
 
+function setInvitees(c: ICAL.Component, { attendees, organizer }: Invitees) {
+  const add = (name: "attendee" | "organizer", a: Address, params: Record<string, string> = {}) => {
+    const p = new ICAL.Property(name, c);
+    p.setValue(`mailto:${a.address}`);
+    const cn = a.name.replace(/["\p{Cc}]/gu, "").trim();
+    if (cn) p.setParameter("cn", cn);
+    for (const [k, v] of Object.entries(params)) p.setParameter(k, v);
+    c.addProperty(p);
+  };
+  if (!c.hasProperty("organizer")) add("organizer", organizer);
+  const org = calAddress(c.getFirstProperty("organizer"));
+  const wanted = new Map(attendees.map((a) => [a.address.toLowerCase(), a]));
+  if (org) wanted.delete(org);
+  // People already on the event keep their reply; rooms and others without an email address are left alone.
+  for (const p of c.getAllProperties("attendee")) {
+    const email = calAddress(p);
+    if (email && email !== org && !wanted.delete(email)) c.removeProperty(p);
+  }
+  // SCHEDULE-AGENT=CLIENT: we send the invitation, so the calendar server must not send one as well.
+  for (const a of wanted.values()) add("attendee", a, { role: "REQ-PARTICIPANT", partstat: "NEEDS-ACTION", rsvp: "TRUE", "schedule-agent": "CLIENT" });
+  if (!c.hasProperty("attendee")) c.removeAllProperties("organizer");
+}
+
 function touch(c: ICAL.Component) {
   const now = ICAL.Time.fromJSDate(new Date(), true);
   c.updatePropertyWithValue("dtstamp", now);
@@ -55,7 +83,7 @@ function touch(c: ICAL.Component) {
   c.updatePropertyWithValue("sequence", Number(c.getFirstPropertyValue("sequence") ?? 0) + 1);
 }
 
-function parse(ics: string) {
+export function parse(ics: string) {
   const root = new ICAL.Component(ICAL.parse(ics));
   for (const tz of root.getAllSubcomponents("vtimezone")) {
     try {
@@ -89,6 +117,7 @@ export function newEventIcs(f: Required<Pick<EventFields, "title" | "start" | "e
   setText(ev, "summary", f.title || "(no title)");
   setText(ev, "location", f.location);
   setText(ev, "description", f.description);
+  if (f.invitees) setInvitees(ev, f.invitees);
   if (f.repeat && f.repeat !== "none") ev.addPropertyWithValue("rrule", ICAL.Recur.fromData({ freq: f.repeat.toUpperCase() as "DAILY" }));
   cal.addSubcomponent(ev);
   return { uid, ics: cal.toString() };
@@ -136,6 +165,7 @@ export function editIcs(ics: string, f: EventFields, opts: { scope: "all" | "thi
     } else {
       applyFields(master, f, { start: ev.startDate, end: masterEnd });
     }
+    if (f.invitees) for (const v of vevents) setInvitees(v, f.invitees);
     touch(master);
     return root.toString();
   }
@@ -150,7 +180,7 @@ export function editIcs(ics: string, f: EventFields, opts: { scope: "all" | "thi
   } else {
     // New exception: copy the series' details, at this occurrence's time.
     exc = new ICAL.Component("vevent");
-    for (const name of ["uid", "summary", "location", "description", "transp", "class", "status", "categories"]) {
+    for (const name of ["uid", "summary", "location", "description", "transp", "class", "status", "categories", "organizer", "attendee"]) {
       for (const p of master.getAllProperties(name)) exc.addProperty(ICAL.Property.fromString(p.toICALString()));
     }
     for (const alarm of master.getAllSubcomponents("valarm")) exc.addSubcomponent(new ICAL.Component(alarm.toJSON()));

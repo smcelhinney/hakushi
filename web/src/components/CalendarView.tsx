@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { api, type CalEvent, type Calendar } from "../api";
+import { api, type AccountTree, type CalEvent, type Calendar } from "../api";
 import { addDays, DAY_MS, fmtTime, isoDate, minutesIntoDay, parseEventTime, sameDay, startOfDay, startOfMonth, startOfWeek, showsAllDay } from "../lib/dates";
 import { IconChevron, IconClose, IconMenu, IconPlus, IconRefresh, IconSidebar } from "./Icons";
-import { EventEditor, type EditorTarget } from "./EventEditor";
+import { EventEditor, inviteeStatus, type EditorTarget } from "./EventEditor";
 
 type Mode = "day" | "week" | "month";
 
@@ -98,7 +98,7 @@ function eventTimeLabel(e: CalEvent) {
 /** Show this event: jump to its day and open it (from the Cmd+K palette). `n` makes a repeat request distinct. */
 export type CalendarFocus = { event: CalEvent; n: number };
 
-export function CalendarView({ tick, focus, onOpenSettings, onMenu }: { tick: number; focus?: CalendarFocus | null; onOpenSettings: () => void; onMenu?: () => void }) {
+export function CalendarView({ accounts, tick, focus, onOpenSettings, onMenu }: { accounts: AccountTree[]; tick: number; focus?: CalendarFocus | null; onOpenSettings: () => void; onMenu?: () => void }) {
   const isPhone = typeof matchMedia !== "undefined" && matchMedia("(max-width: 680px)").matches;
   const [mode, setMode] = useState<Mode>(() => (isPhone ? "day" : "week"));
   const [anchor, setAnchor] = useState(() => startOfDay(new Date()));
@@ -223,6 +223,7 @@ export function CalendarView({ tick, focus, onOpenSettings, onMenu }: { tick: nu
         <EventEditor
           target={editor}
           calendars={calendars}
+          accounts={accounts}
           onClose={() => setEditor(null)}
           onDone={() => { setEditor(null); void load(); }}
         />
@@ -384,6 +385,14 @@ function EventDetail({ e, writable, onClose, onEdit }: { e: CalEvent; writable: 
         <div className="muted">{eventTimeLabel(e)}</div>
         {e.location && <div><span className="muted small">Where</span><br />{e.location}</div>}
         <div><span className="muted small">Calendar</span><br />{e.calendar}</div>
+        {e.attendees.length > 0 && (
+          <div>
+            <span className="muted small">Invitees</span>
+            <ul className="ev-invitees">
+              {e.attendees.map((a) => <li key={a.email}><span className="grow ellipsis" title={a.email}>{a.name ?? a.email}</span><span className="muted small">{inviteeStatus(a)}</span></li>)}
+            </ul>
+          </div>
+        )}
         {e.description && <div className="ev-desc">{e.description}</div>}
         {writable ? (
           <div className="btn-row"><button className="btn primary small" onClick={onEdit}>Edit</button>{e.recurring && <span className="muted small">Repeating event</span>}</div>

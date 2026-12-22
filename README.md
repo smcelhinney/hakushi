@@ -67,7 +67,7 @@ and search your mail and calendar, write drafts and add calendar events. It can 
 - **AI triage** (optional, bring your own keys): [TypeSafe Jev](https://typesafe.ai) decides spam, category and needs-reply;
   Claude writes one-line summaries and a daily brief.
 - **Home screen**: AI brief, the next few days of events, unopened mail grouped by category, and an optional daily photo.
-- **Calendars** over CalDAV (Nextcloud, iCloud, Fastmail, Radicale, …), with create/edit/delete and recurring events.
+- **Calendars** over CalDAV (Nextcloud, iCloud, Fastmail, Radicale, …), with create/edit/delete and recurring events. Invite people by email, and resend when something changes.
 - **Block senders** across every account (an address or a whole domain), with their mail sent to Junk, Trash or Archive.
 - **Privacy**: remote images blocked by default (per-site allowlist), HTML mail in a sandboxed iframe, RFC 8058 one-click unsubscribe.
 - **MCP server**: list, search and read mail, list events, create drafts, and optionally add events, mark read or archive. Every call is logged.

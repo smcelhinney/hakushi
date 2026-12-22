@@ -1,5 +1,12 @@
 import ICAL from "ical.js";
 
+export type Attendee = {
+  name: string | null;
+  email: string;
+  status: "accepted" | "declined" | "tentative" | "needs-action";
+  byServer: boolean; // the calendar server emails them; otherwise the app that added them does (RFC 6638 SCHEDULE-AGENT)
+};
+
 export type Occurrence = {
   uid: string;
   recurrenceId: string | null; // set for occurrences of recurring events
@@ -9,6 +16,8 @@ export type Occurrence = {
   allDay: boolean;
   location: string | null;
   description: string | null;
+  organizer: { name: string | null; email: string } | null;
+  attendees: Attendee[]; // without the organizer
 };
 
 const MAX_ITERATIONS = 20_000; // guards against huge/unbounded rules (e.g. daily since 2009)
@@ -46,6 +55,31 @@ function endOf(ev: ICAL.Event, start: ICAL.Time): ICAL.Time {
   return e;
 }
 
+/** The email address of an ATTENDEE or ORGANIZER, lower case, or null if it has none. */
+export function calAddress(p: ICAL.Property | null | undefined): string | null {
+  if (!p) return null;
+  const value = [p.getFirstValue(), p.getFirstParameter("email")].map((v) => String(v ?? "").replace(/^mailto:/i, "").trim().toLowerCase());
+  return value.find((v) => /^[^\s@/]+@[^\s@/]+$/.test(v)) ?? null;
+}
+
+function people(c: ICAL.Component): Pick<Occurrence, "organizer" | "attendees"> {
+  const org = c.getFirstProperty("organizer");
+  const orgEmail = calAddress(org);
+  const attendees: Attendee[] = [];
+  for (const p of c.getAllProperties("attendee")) {
+    const email = calAddress(p);
+    if (!email || email === orgEmail) continue;
+    const status = String(p.getFirstParameter("partstat") ?? "").toLowerCase();
+    attendees.push({
+      name: p.getFirstParameter("cn") || null,
+      email,
+      status: status === "accepted" || status === "declined" || status === "tentative" ? status : "needs-action",
+      byServer: String(p.getFirstParameter("schedule-agent") ?? "SERVER").toUpperCase() === "SERVER",
+    });
+  }
+  return { organizer: orgEmail ? { name: org!.getFirstParameter("cn") || null, email: orgEmail } : null, attendees };
+}
+
 function occurrence(ev: ICAL.Event, start: ICAL.Time, end: ICAL.Time, recurrenceId: ICAL.Time | null): Occurrence {
   return {
     uid: ev.uid,
@@ -56,6 +90,7 @@ function occurrence(ev: ICAL.Event, start: ICAL.Time, end: ICAL.Time, recurrence
     allDay: start.isDate,
     location: ev.location || null,
     description: ev.description || null,
+    ...people(ev.component),
   };
 }
 

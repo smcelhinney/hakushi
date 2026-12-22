@@ -269,6 +269,15 @@ const MIGRATIONS: string[] = [
     PRIMARY KEY (account_id, message_id)
   );
   `,
+  // 16: when we last emailed an event's invitation to someone (the event itself only holds their reply).
+  `
+  CREATE TABLE event_invites (
+    uid      TEXT NOT NULL,             -- the event's UID
+    email    TEXT NOT NULL,             -- lower case
+    sent_at  TEXT NOT NULL,             -- ISO UTC
+    PRIMARY KEY (uid, email)
+  );
+  `,
 ];
 
 export function migrate(db: DB): void {
