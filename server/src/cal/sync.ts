@@ -45,6 +45,7 @@ export class CalendarSync extends EventEmitter {
   lastSyncAt: Date | null = null;
   private timer?: NodeJS.Timeout;
   private running: Promise<void> | null = null;
+  private queued: Promise<void> | null = null;
 
   constructor(
     readonly accountId: number,
@@ -66,6 +67,19 @@ export class CalendarSync extends EventEmitter {
   syncNow(): Promise<void> {
     this.running ??= this.doSync().finally(() => (this.running = null));
     return this.running;
+  }
+
+  /**
+   * A sync that starts after this call. One already in progress may have listed the calendar before a write
+   * we just made, and would drop that event from the cache until the next sync.
+   */
+  syncFresh(): Promise<void> {
+    if (!this.running) return this.syncNow();
+    this.queued ??= this.running.then(() => {
+      this.queued = null;
+      return this.syncNow();
+    });
+    return this.queued;
   }
 
   private async doSync() {
@@ -173,7 +187,7 @@ export class CalendarManager {
     this.syncs.delete(id);
   }
   refreshAccount(id: number) {
-    return this.syncs.get(id)?.syncNow();
+    return this.syncs.get(id)?.syncFresh();
   }
   async refreshAll() {
     await Promise.all([...this.syncs.values()].map((s) => s.syncNow()));

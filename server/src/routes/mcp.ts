@@ -8,7 +8,7 @@ import { buildMcpServer, type McpDeps } from "../mcp/server.js";
 /** POST /mcp: MCP over streamable HTTP, stateless. Auth: the MCP token (or the owner token) as a Bearer header. */
 export function mcpRoutes(deps: McpDeps & { ownerToken: string; oauth?: OAuthStore }) {
   // deps.drafts (optional) enables create_draft
-  // deps.cal (optional) enables the list_events tool
+  // deps.cal (optional) enables list_events; with deps.calendars, create_event too
   const app = new Hono();
   app.options("/mcp", (c) =>
     c.body(null, 204, { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization, Content-Type, Mcp-Session-Id, MCP-Protocol-Version", "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS" }),

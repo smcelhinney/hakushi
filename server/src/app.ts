@@ -77,7 +77,7 @@ export function createApp(deps: AppDeps) {
   // OAuth (discovery, registration, consent, tokens) for MCP clients like Claude.ai and ChatGPT.
   app.route("/", oauthRoutes({ store: oauth, ownerToken: deps.ownerToken }));
   // MCP has its own token check (not the UI cookie), so it sits outside /api.
-  app.route("/", mcpRoutes({ db: deps.db, store, sync: deps.sync, settings: mcpSettings, ownerToken: deps.ownerToken, cal: deps.cal?.store, oauth, drafts }));
+  app.route("/", mcpRoutes({ db: deps.db, store, sync: deps.sync, settings: mcpSettings, ownerToken: deps.ownerToken, cal: deps.cal?.store, calendars: deps.cal?.manager, oauth, drafts }));
 
   const api = new Hono();
   api.route("/", sessionRoutes(deps.ownerToken)); // public: /api/login, /api/logout

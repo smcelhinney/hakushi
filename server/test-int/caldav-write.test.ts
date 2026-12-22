@@ -1,11 +1,14 @@
 // Creating, editing and deleting events through the API against Radicale.
 import { beforeAll, describe, expect, it } from "vitest";
 import { randomBytes } from "node:crypto";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { openDb, type DB } from "../src/db.js";
 import { createVault } from "../src/crypto.js";
 import { createApp } from "../src/app.js";
 import { CalStore } from "../src/cal/store.js";
 import { CalendarManager } from "../src/cal/sync.js";
+import { McpSettings } from "../src/mcp/settings.js";
 import type { SyncControl } from "../src/mail/sync-manager.js";
 
 const BASE = process.env.CALDAV_TEST_URL ?? "http://ui-radicale:5232";
@@ -40,7 +43,7 @@ beforeAll(async () => {
   manager.add(1);
   await manager.refreshAccount(1);
   app = createApp({ backgroundFetch: null, db, vault, ownerToken: TOKEN, testImap: async () => ({ ok: true, folders: [] }), sync: noSync, cal: { store, manager, test: async () => ({ ok: true, calendars: [] }) } });
-  calendarId = (db.prepare("SELECT id FROM calendars WHERE name = 'Write test'").get() as { id: number }).id;
+  calendarId = (db.prepare("SELECT id FROM calendars WHERE url LIKE ?").get(`%/write-${RUN}/`) as { id: number }).id;
 });
 
 describe("calendar writes against Radicale", () => {
@@ -94,5 +97,28 @@ describe("calendar writes against Radicale", () => {
     await manager.refreshAccount(1);
     expect((await week()).length).toBe(0);
     expect((await serverIcs()).some((s) => s.includes(`SUMMARY:${SERIES}`))).toBe(false);
+  });
+
+  it("MCP create_event adds timed and all-day events", async () => {
+    new McpSettings(db).setAllowWrites(true);
+    const client = new Client({ name: "t", version: "1" });
+    await client.connect(new StreamableHTTPClientTransport(new URL("http://hub.local/mcp"), {
+      fetch: (url, init) => app.request(String(url), init as RequestInit) as Promise<Response>,
+      requestInit: { headers: { authorization: `Bearer ${TOKEN}` } },
+    }));
+    const create = async (args: Record<string, unknown>) => {
+      const r = await client.callTool({ name: "create_event", arguments: { calendar: String(calendarId), ...args } });
+      expect(r.isError, JSON.stringify(r.content)).toBeFalsy();
+    };
+    await create({ title: `Lunch-${RUN}`, start: "2026-12-21T12:30:00+01:00", location: "Main St" });
+    await create({ title: `Trip-${RUN}`, start: "2026-12-28", end: "2026-12-31" });
+    await create({ title: `Day off-${RUN}`, start: "2026-12-24" });
+    await manager.refreshAccount(1);
+    const find = async (t: string) => (await events()).find((e) => e.title === `${t}-${RUN}`);
+    expect(await find("Lunch")).toMatchObject({ start: "2026-12-21T11:30:00.000Z", end: "2026-12-21T12:30:00.000Z", allDay: false, location: "Main St" });
+    expect(await find("Trip")).toMatchObject({ start: "2026-12-28", end: "2026-12-31", allDay: true });
+    expect(await find("Day off")).toMatchObject({ start: "2026-12-24", end: "2026-12-25", allDay: true });
+    expect((await serverIcs()).some((s) => s.includes(`SUMMARY:Lunch-${RUN}`))).toBe(true);
+    await client.close();
   });
 });
