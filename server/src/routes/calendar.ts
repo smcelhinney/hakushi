@@ -4,7 +4,8 @@ import type { DB } from "../db.js";
 import type { Vault } from "../crypto.js";
 import type { CalStore } from "../cal/store.js";
 import { CalWriteError, calWrite, type CalendarManager, type CalCreds } from "../cal/sync.js";
-import { deleteOccurrenceIcs, editIcs, newEventIcs } from "../cal/edit.js";
+import { createEvent, READ_ONLY_CALENDAR } from "../cal/create.js";
+import { deleteOccurrenceIcs, editIcs } from "../cal/edit.js";
 
 export type CalTester = (c: CalCreds) => Promise<{ ok: true; calendars: string[] } | { ok: false; error: string }>;
 
@@ -76,7 +77,7 @@ export function calendarRoutes(deps: { db: DB; vault: Vault; store: CalStore; ma
     return c.json(
       rows.map((r) => ({
         id: r.id, name: r.name, colour: r.colour, visible: r.visible === 1, accountId: r.account_id, accountName: r.account_name, events: r.events,
-        writable: !/contact_birthdays|\/inbox\/|\/outbox\//i.test(urls.get(r.id) ?? ""),
+        writable: !READ_ONLY_CALENDAR.test(urls.get(r.id) ?? ""),
       })),
     );
   });
@@ -113,30 +114,20 @@ export function calendarRoutes(deps: { db: DB; vault: Vault; store: CalStore; ma
     location: z.string().max(500).nullable().optional(),
     description: z.string().max(20_000).nullable().optional(),
   });
-  const READ_ONLY = /contact_birthdays|\/inbox\/|\/outbox\//i; // Nextcloud's generated birthday calendar and scheduling boxes
   const writer = (accountId: number) => {
     const creds = store.creds(accountId);
     if (!creds) throw new CalWriteError(404, "calendar account not found");
     return calWrite(creds);
   };
   const fail = (c: Context, err: unknown) =>
-    c.json({ error: (err as Error).message }, (err instanceof CalWriteError && [403, 404, 409, 412].includes(err.status) ? err.status : 502) as 502);
+    c.json({ error: (err as Error).message }, (err instanceof CalWriteError && [400, 403, 404, 409, 412].includes(err.status) ? err.status : 502) as 502);
 
   app.post("/events", async (c) => {
     const body = Fields.extend({ calendarId: z.number().int(), title: z.string().min(1).max(500), start: When, end: When, repeat: z.enum(["none", "daily", "weekly", "monthly", "yearly"]).default("none") }).safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: "invalid", issues: body.error.issues }, 400);
-    const cal = store.calendar(body.data.calendarId);
-    if (!cal) return c.json({ error: "calendar not found" }, 404);
-    if (READ_ONLY.test(cal.url)) return c.json({ error: "This calendar is read-only." }, 403);
-    if (new Date(body.data.end) <= new Date(body.data.start) && !body.data.allDay) return c.json({ error: "The end must be after the start." }, 400);
     try {
-      const { uid, ics } = newEventIcs(body.data);
-      const filename = `${uid.replace(/[^A-Za-z0-9._-]/g, "_")}.ics`;
-      const w = await writer(cal.cal_account_id);
-      const res = await w.create(cal.url, filename, ics);
-      const id = store.putObject(cal.id, res.url, res.etag, ics);
-      void manager.refreshAccount(cal.cal_account_id);
-      return c.json({ ok: true, objectId: id }, 201);
+      const { calendarId, ...event } = body.data;
+      return c.json({ ok: true, objectId: await createEvent(store, manager, calendarId, event) }, 201);
     } catch (err) {
       return fail(c, err);
     }
@@ -147,7 +138,7 @@ export function calendarRoutes(deps: { db: DB; vault: Vault; store: CalStore; ma
     if (!body.success) return c.json({ error: "invalid", issues: body.error.issues }, 400);
     const obj = store.object(Number(c.req.param("objectId")));
     if (!obj) return c.json({ error: "event not found" }, 404);
-    if (READ_ONLY.test(obj.calendar_url)) return c.json({ error: "This calendar is read-only." }, 403);
+    if (READ_ONLY_CALENDAR.test(obj.calendar_url)) return c.json({ error: "This calendar is read-only." }, 403);
     try {
       const { scope, recurrenceId, ...fields } = body.data;
       const ics = editIcs(obj.ics, fields, { scope, recurrenceId });
@@ -166,7 +157,7 @@ export function calendarRoutes(deps: { db: DB; vault: Vault; store: CalStore; ma
     const recurrenceId = c.req.query("recurrenceId");
     const obj = store.object(Number(c.req.param("objectId")));
     if (!obj) return c.json({ error: "event not found" }, 404);
-    if (READ_ONLY.test(obj.calendar_url)) return c.json({ error: "This calendar is read-only." }, 403);
+    if (READ_ONLY_CALENDAR.test(obj.calendar_url)) return c.json({ error: "This calendar is read-only." }, 403);
     try {
       const w = await writer(obj.account_id);
       if (scope === "this" && recurrenceId) {

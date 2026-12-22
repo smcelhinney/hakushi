@@ -1,7 +1,7 @@
 # MCP setup
 
 Hakushi is also an [MCP](https://modelcontextprotocol.io) server. Claude (web, desktop and Claude Code), ChatGPT and other
-MCP clients can read and search your mail and calendar and write drafts.
+MCP clients can read and search your mail and calendar, write drafts and, if you allow it, add calendar events.
 
 **It never sends mail.** There is no send, reply or forward tool, and a test makes sure none is ever added. Drafts land in
 the account's Drafts folder for you to review and send yourself.
@@ -15,7 +15,8 @@ the account's Drafts folder for you to review and send yourself.
 | `get_message`, `get_thread` | headers, AI result, attachment names and sizes, and the plain-text body (never raw HTML) |
 | `inbox_overview` | unread mail grouped by AI category |
 | `list_events` | calendar events in a date range |
-| `create_draft` | saves a draft (new or a reply); nothing is sent |
+| `create_draft` | saves a draft (new or a reply), ending with a line that says it was drafted with AI; nothing is sent |
+| `create_event` | adds an event to one of your calendars; it can't invite anyone. **Off by default**, with the write tools below |
 | `mark_read`, `archive` | **off by default**; enable under Settings → AI → MCP → "Allow write tools" |
 
 Every call is logged with time, app, tool, arguments and result. See **Settings → AI → Log**.

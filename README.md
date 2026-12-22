@@ -13,7 +13,7 @@ A small, self-hosted, Spark-style mail and calendar hub for one person.
 
 One Node/TypeScript service on your own server holds your IMAP and CalDAV accounts, keeps them in sync, triages new mail
 with AI and serves a fast web UI. The same server is an MCP server (with OAuth), so Claude, ChatGPT or Claude Code can read
-and search your mail and calendar and write drafts. It can never send mail.
+and search your mail and calendar, write drafts and add calendar events. It can never send mail.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/today-dark.jpg">
@@ -70,7 +70,7 @@ and search your mail and calendar and write drafts. It can never send mail.
 - **Calendars** over CalDAV (Nextcloud, iCloud, Fastmail, Radicale, …), with create/edit/delete and recurring events.
 - **Block senders** across every account (an address or a whole domain), with their mail sent to Junk, Trash or Archive.
 - **Privacy**: remote images blocked by default (per-site allowlist), HTML mail in a sandboxed iframe, RFC 8058 one-click unsubscribe.
-- **MCP server**: list, search and read mail, list events, create drafts, and optionally mark read or archive. Every call is logged.
+- **MCP server**: list, search and read mail, list events, create drafts, and optionally add events, mark read or archive. Every call is logged.
 - **Two themes**: Hakushi (paper and ink, the default) and Classic, each in light and dark. Make them yours: accent colour, custom colours (import/export JSON), compact density and font.
 - Credentials and API keys encrypted at rest (AES-GCM) with a key that stays in your `.env`.
 

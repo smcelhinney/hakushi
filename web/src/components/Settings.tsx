@@ -376,7 +376,7 @@ function McpTab() {
       <h3>Permissions</h3>
       <label className="check">
         <input type="checkbox" checked={s.allowWrites} onChange={async (e) => setS(await api.setMcpWrites(e.target.checked))} />
-        <span>Allow write tools (<code>mark_read</code>, <code>archive</code>)</span>
+        <span>Allow write tools (<code>create_event</code>, <code>mark_read</code>, <code>archive</code>)</span>
       </label>
 
     </div>

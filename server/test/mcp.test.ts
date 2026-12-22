@@ -7,6 +7,10 @@ import { createVault } from "../src/crypto.js";
 import { createApp } from "../src/app.js";
 import { MailStore, type MessageInsert } from "../src/mail/store.js";
 import { McpSettings } from "../src/mcp/settings.js";
+import { AI_DRAFT_NOTE } from "../src/mcp/server.js";
+import { DraftService } from "../src/mail/drafts.js";
+import { CalStore } from "../src/cal/store.js";
+import { CalendarManager } from "../src/cal/sync.js";
 import type { SyncControl } from "../src/mail/sync-manager.js";
 
 const TOKEN = "o".repeat(40);
@@ -96,6 +100,46 @@ describe("MCP endpoint", () => {
 
     const log = new McpSettings(db).recent();
     expect(log.map((l) => [l.tool, l.ok])).toEqual([["mark_read", 1], ["mark_read", 0]]);
+    await client.close();
+  });
+
+  it("ends every draft with one line saying it was drafted with AI", async () => {
+    const drafts = new DraftService(db, new MailStore(db, vault), { ...fakeSync, get: () => undefined });
+    app = createApp({ backgroundFetch: null, db, vault, ownerToken: TOKEN, testImap: async () => ({ ok: true, folders: [] }), sync: fakeSync, drafts });
+    const client = await connect(new McpSettings(db).rotateToken());
+    const draft = async (body: string, extra = {}) => {
+      const r = text(await client.callTool({ name: "create_draft", arguments: { account: "me@gmail.com", to: ["bob@example.com"], subject: "Hi", body, ...extra } }));
+      return (await drafts.open(r.draft_id)).text;
+    };
+    expect(await draft("Hello Bob,\n\nThanks,\nMe\n")).toBe(`Hello Bob,\n\nThanks,\nMe\n\n${AI_DRAFT_NOTE}`);
+    expect(await draft("Yes please", { reply_to_message_id: 1 })).toBe(`Yes please\n\n${AI_DRAFT_NOTE}`);
+    expect(await draft(`Hello\n\n${AI_DRAFT_NOTE}\n`)).toBe(`Hello\n\n${AI_DRAFT_NOTE}`); // not added twice
+    drafts.stop();
+    await client.close();
+  });
+
+  it("create_event needs write access, one clear calendar and a time zone", async () => {
+    const cal = new CalStore(db, vault);
+    db.prepare("INSERT INTO cal_accounts (name, server_url, username, password_enc) VALUES ('C', 'https://dav.example.com/', 'u', ?)").run(vault.encrypt("p"));
+    cal.syncCalendarList(1, ["Personal", "Work", "contact_birthdays"].map((name) => ({ url: `https://dav.example.com/${name}/`, name, colour: null })));
+    app = createApp({
+      backgroundFetch: null, db, vault, ownerToken: TOKEN, testImap: async () => ({ ok: true, folders: [] }), sync: fakeSync,
+      cal: { store: cal, manager: new CalendarManager(cal, () => {}), test: async () => ({ ok: true, calendars: [] }) },
+    });
+    const client = await connect(new McpSettings(db).rotateToken());
+    const error = async (args: Record<string, unknown>) => {
+      const r = (await client.callTool({ name: "create_event", arguments: { title: "Dentist", start: "2026-12-17T09:00:00+00:00", ...args } })) as { isError?: boolean; content: Array<{ text: string }> };
+      expect(r.isError).toBe(true);
+      return r.content[0]!.text;
+    };
+    expect(await error({ calendar: "Work" })).toMatch(/turned off/);
+    new McpSettings(db).setAllowWrites(true);
+    expect(await error({})).toMatch(/Say which calendar.*1: Personal, 2: Work$/); // the read-only birthday calendar isn't offered
+    expect(await error({ calendar: "contact_birthdays" })).toMatch(/No calendar matches/);
+    expect(await error({ calendar: "Work", start: "2026-12-17T09:00:00" })).toMatch(/invalid/i); // no offset: ambiguous time
+    expect(await error({ calendar: "Work", end: "2026-12-17T08:00:00Z" })).toMatch(/end must be after/);
+    expect(await error({ calendar: "Work", end: "2026-12-18" })).toMatch(/both be dates/);
+    expect(await error({ calendar: "Work", start: "2026-12-17", end: "2026-12-17" })).toMatch(/end must be after/);
     await client.close();
   });
 
